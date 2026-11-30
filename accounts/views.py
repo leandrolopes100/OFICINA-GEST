@@ -2,6 +2,7 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.core.exceptions import PermissionDenied
 from django.urls import reverse_lazy
 from django.views import View
 from django.views.generic import ListView, CreateView, UpdateView, DetailView
@@ -11,6 +12,11 @@ from django.shortcuts import redirect, render, get_object_or_404
 from .models import CustomUser
 from .forms import CustomAuthenticationForm, CustomUserCreationForm, CustomUserChangeForm, ProfileUpdateForm
 from core.mixins import RoleRequiredMixin
+
+
+def garantir_pode_editar(usuario_logado, usuario_alvo):
+    if usuario_alvo.is_superuser and not usuario_logado.is_superuser:
+        raise PermissionDenied
 
 
 class CustomLoginView(LoginView):
@@ -47,6 +53,11 @@ class UserUpdateView(RoleRequiredMixin, UpdateView):
     success_url = reverse_lazy('accounts:user_list')
     allowed_roles = ['admin']
 
+    def get_object(self, queryset=None):
+        usuario_alvo = super().get_object(queryset)
+        garantir_pode_editar(self.request.user, usuario_alvo)
+        return usuario_alvo
+
     def form_valid(self, form):
         messages.success(self.request, 'Usuário atualizado com sucesso!')
         return super().form_valid(form)
@@ -58,6 +69,7 @@ class AdminPasswordResetView(RoleRequiredMixin, View):
 
     def get(self, request, pk):
         target_user = get_object_or_404(CustomUser, pk=pk)
+        garantir_pode_editar(request.user, target_user)
         # Impede que o admin use esta view para a própria senha (tem a view padrão para isso)
         if target_user == request.user:
             messages.info(request, 'Para alterar sua própria senha, use a página de perfil.')
@@ -70,6 +82,7 @@ class AdminPasswordResetView(RoleRequiredMixin, View):
 
     def post(self, request, pk):
         target_user = get_object_or_404(CustomUser, pk=pk)
+        garantir_pode_editar(request.user, target_user)
         if target_user == request.user:
             return redirect(reverse_lazy('accounts:password_change'))
         form = SetPasswordForm(target_user, request.POST)
