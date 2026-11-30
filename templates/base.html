@@ -28,8 +28,10 @@
     .sidebar .sidebar-logo { display: block; width: 100%; max-width: 190px; height: auto; max-height: 56px; object-fit: contain; object-position: left center; margin-bottom: .7rem; }
     .marca-sistema { display: block; font-family: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif; font-weight: 700; font-size: 1.05rem; line-height: 1; letter-spacing: .01em; color: #eceef2; white-space: nowrap; }
     .marca-sistema .marca-destaque { color: #e5252a; }
-    .sidebar .marca-site { display: inline-block; margin-top: .45rem; font-size: .68rem; letter-spacing: .02em; color: rgba(255,255,255,.32); text-decoration: none; transition: color .15s ease; }
-    .sidebar .marca-site:hover, .sidebar .marca-site:focus { color: rgba(255,255,255,.6); }
+    .sidebar .assinatura { display: flex; align-items: center; gap: .5rem; margin: .5rem .5rem .25rem; padding-top: .6rem; border-top: 1px solid rgba(255,255,255,.08); font-size: .66rem; color: rgba(255,255,255,.32); text-decoration: none; transition: color .15s ease; }
+    .sidebar .assinatura img { height: 16px; width: auto; display: block; opacity: .55; transition: opacity .15s ease; }
+    .sidebar .assinatura:hover, .sidebar .assinatura:focus-visible { color: rgba(255,255,255,.6); }
+    .sidebar .assinatura:hover img, .sidebar .assinatura:focus-visible img { opacity: 1; }
     .sidebar .section-label { font-size: 0.7rem; text-transform: uppercase; color: #6c757d; padding: 0.8rem 1rem 0.2rem; letter-spacing: 1px; }
     .main-content { margin-left: 250px; padding: 20px; }
     .faixa-versao { margin: -20px -20px 16px; padding: 3px 20px; font-size: .7rem; line-height: 1.5; color: #8a919b; background: #eef0f2; border-bottom: 1px solid #e3e6ea; text-align: right; }
@@ -93,7 +95,6 @@
   <div class="sidebar-header">
     <img src="{% static 'logo_parceiro_escuro.png' %}" alt="R2RENT" class="sidebar-logo">
     <span class="marca-sistema">OFICINA<span class="marca-destaque">GEST</span></span>
-    <a href="https://lopsystem.com.br" target="_blank" rel="noopener" class="marca-site">www.lopsystem.com.br</a>
   </div>
   <nav class="flex-grow-1 px-2 py-2">
     <a href="/" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
@@ -179,6 +180,10 @@
         <i class="bi bi-box-arrow-left"></i> Sair
       </button>
     </form>
+    <a href="https://lopsystem.com.br" target="_blank" rel="noopener" class="assinatura">
+      Desenvolvido por
+      <img src="{% static 'lopsystem-negativo.svg' %}" alt="LopSystem" width="98" height="16">
+    </a>
   </div>
 </div>
 {% endif %}

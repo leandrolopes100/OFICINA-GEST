@@ -55,9 +55,10 @@
     .link-senha { display: inline-block; margin-top: .9rem; font-size: .82rem; color: #6c757d; text-decoration: none; }
     .link-senha:hover { color: #1a1a2e; text-decoration: underline; }
 
-    .rodape { font-size: .72rem; color: rgba(255,255,255,.38); }
-    .rodape a { color: inherit; text-decoration: none; }
-    .rodape a:hover { color: rgba(255,255,255,.7); }
+    .assinatura { display: flex; align-items: center; gap: .55rem; font-size: .72rem; color: rgba(255,255,255,.4); text-decoration: none; transition: color .15s ease; }
+    .assinatura img { height: 20px; width: auto; display: block; opacity: .75; transition: opacity .15s ease; }
+    .assinatura:hover, .assinatura:focus-visible { color: rgba(255,255,255,.7); }
+    .assinatura:hover img, .assinatura:focus-visible img { opacity: 1; }
   </style>
 </head>
 <body>
@@ -101,8 +102,11 @@
   <a href="/accounts/senha/redefinir/" class="link-senha">Esqueci minha senha</a>
 </main>
 
-<footer class="rodape">
-  Oficina Gest · <a href="https://lopsystem.com.br" target="_blank" rel="noopener">lopsystem.com.br</a>
+<footer>
+  <a href="https://lopsystem.com.br" target="_blank" rel="noopener" class="assinatura">
+    Desenvolvido por
+    <img src="{% static 'lopsystem-negativo.svg' %}" alt="LopSystem" width="122" height="20">
+  </a>
 </footer>
 
 </body>
