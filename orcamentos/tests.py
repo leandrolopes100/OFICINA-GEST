@@ -519,3 +519,16 @@ class FiltroListaOrcamentosTests(BaseOrcamentoTestCase):
             reverse('orcamentos:list'), {'q': 'João', 'de': '2026-11-01', 'status': 'enviado'},
         )
         self.assertContains(resposta, 'href="?q=Jo%C3%A3o&amp;de=2026-11-01&amp;status=enviado&amp;page=2"')
+
+
+class CatalogoNoFormularioTests(BaseOrcamentoTestCase):
+    def test_nome_de_produto_com_script_sai_escapado(self):
+        Produto.objects.create(
+            codigo='XSS-01', nome='</script><script>alert(1)</script>', preco_venda=Decimal('1'),
+        )
+        self.client.force_login(self.usuario)
+        resposta = self.client.get(reverse('orcamentos:create'))
+        self.assertEqual(resposta.status_code, 200)
+        self.assertNotContains(resposta, '<script>alert(1)')
+        self.assertContains(resposta, r'\u003C/script\u003E\u003Cscript\u003Ealert(1)')
+        self.assertContains(resposta, 'id="dados-produtos"')

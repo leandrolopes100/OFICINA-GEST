@@ -217,10 +217,13 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ chart_labels|json_script:"dados-grafico-labels" }}
+{{ chart_receitas|json_script:"dados-grafico-receitas" }}
+{{ chart_despesas|json_script:"dados-grafico-despesas" }}
 <script>
-const LABELS    = {{ chart_labels|safe }};
-const RECEITAS  = {{ chart_receitas|safe }};
-const DESPESAS  = {{ chart_despesas|safe }};
+const LABELS    = JSON.parse(document.getElementById('dados-grafico-labels').textContent);
+const RECEITAS  = JSON.parse(document.getElementById('dados-grafico-receitas').textContent);
+const DESPESAS  = JSON.parse(document.getElementById('dados-grafico-despesas').textContent);
 
 new Chart(document.getElementById('graficoFaturamento'), {
   type: 'bar',

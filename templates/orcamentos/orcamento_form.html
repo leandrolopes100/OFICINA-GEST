@@ -167,9 +167,11 @@
 {% block extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 {% include 'includes/_select2_preco.html' %}
+{{ tipos_servico_data|json_script:"dados-tipos-servico" }}
+{{ produtos_data|json_script:"dados-produtos" }}
 <script>
-const tiposServico = {{ tipos_servico_json|safe }};
-const produtos     = {{ produtos_json|safe }};
+const tiposServico = JSON.parse(document.getElementById('dados-tipos-servico').textContent);
+const produtos     = JSON.parse(document.getElementById('dados-produtos').textContent);
 
 /* ── Utilitários ─────────────────────────────────────────────────────────── */
 const brlFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

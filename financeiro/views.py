@@ -7,7 +7,6 @@ from django.utils import timezone
 from django.views import View
 from django.db.models import Q, Sum
 from decimal import Decimal
-import json
 
 from .models import Lancamento, FormaPagamento
 from .forms import LancamentoForm, FormaPagamentoForm
@@ -46,12 +45,11 @@ class LancamentoListView(RoleRequiredMixin, ListView):
         return ctx
 
 
-def _formas_data_json():
-    """Retorna JSON com taxa e prazo de todas as formas ativas."""
-    return json.dumps({
+def _formas_data():
+    return {
         str(fp.id): {'taxa': float(fp.taxa), 'prazo_dias': fp.prazo_dias}
         for fp in FormaPagamento.objects.filter(ativo=True).only('id', 'taxa', 'prazo_dias')
-    })
+    }
 
 
 class LancamentoCreateView(RoleRequiredMixin, CreateView):
@@ -63,7 +61,7 @@ class LancamentoCreateView(RoleRequiredMixin, CreateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx['formas_data'] = _formas_data_json()
+        ctx['formas_data'] = _formas_data()
         return ctx
 
     def form_valid(self, form):
@@ -84,7 +82,7 @@ class LancamentoUpdateView(RoleRequiredMixin, UpdateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx['formas_data'] = _formas_data_json()
+        ctx['formas_data'] = _formas_data()
         return ctx
 
     def form_valid(self, form):

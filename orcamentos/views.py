@@ -1,4 +1,3 @@
-import json
 
 from django.core.cache import cache
 from django.db import transaction
@@ -22,32 +21,30 @@ from core.mixins import RoleRequiredMixin
 from core.utils import periodo_do_request, registrar_historico
 from core.whatsapp import formatar_telefone_exibicao
 
-_CACHE_KEY_TIPOS = 'lookup_tipos_servico_json_v1'
-_CACHE_KEY_PRODUTOS = 'lookup_produtos_json_v1'
+_CACHE_KEY_TIPOS = 'lookup_tipos_servico_v2'
+_CACHE_KEY_PRODUTOS = 'lookup_produtos_v2'
 _CACHE_TTL = 300
 
 
 def _build_lookup_json(ctx):
-    tipos_json = cache.get(_CACHE_KEY_TIPOS)
-    if tipos_json is None:
-        tipos_json = json.dumps(
-            {str(t.id): {'nome': t.nome, 'preco': str(t.preco_padrao)}
-             for t in TipoServico.objects.filter(ativo=True)},
-            ensure_ascii=False,
-        )
-        cache.set(_CACHE_KEY_TIPOS, tipos_json, _CACHE_TTL)
+    tipos = cache.get(_CACHE_KEY_TIPOS)
+    if tipos is None:
+        tipos = {
+            str(t.id): {'nome': t.nome, 'preco': str(t.preco_padrao)}
+            for t in TipoServico.objects.filter(ativo=True)
+        }
+        cache.set(_CACHE_KEY_TIPOS, tipos, _CACHE_TTL)
 
-    produtos_json = cache.get(_CACHE_KEY_PRODUTOS)
-    if produtos_json is None:
-        produtos_json = json.dumps(
-            {str(p.id): {'nome': p.nome, 'preco': str(p.preco_venda)}
-             for p in Produto.objects.filter(ativo=True)},
-            ensure_ascii=False,
-        )
-        cache.set(_CACHE_KEY_PRODUTOS, produtos_json, _CACHE_TTL)
+    produtos = cache.get(_CACHE_KEY_PRODUTOS)
+    if produtos is None:
+        produtos = {
+            str(p.id): {'nome': p.nome, 'preco': str(p.preco_venda)}
+            for p in Produto.objects.filter(ativo=True)
+        }
+        cache.set(_CACHE_KEY_PRODUTOS, produtos, _CACHE_TTL)
 
-    ctx['tipos_servico_json'] = tipos_json
-    ctx['produtos_json'] = produtos_json
+    ctx['tipos_servico_data'] = tipos
+    ctx['produtos_data'] = produtos
 
 
 class OrcamentoListView(LoginRequiredMixin, ListView):

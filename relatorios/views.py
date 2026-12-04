@@ -10,7 +10,6 @@ from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.db.models import Sum, Count, Q
 from decimal import Decimal
-import json
 
 from core.mixins import RoleRequiredMixin
 from core.utils import parse_mes_ano
@@ -209,9 +208,9 @@ class RelatorioFaturamentoView(RoleRequiredMixin, TemplateView):
             'total_despesas':    desp_pagas + desp_pendentes,
             'saldo':             (rec_pagas + rec_pendentes) - (desp_pagas + desp_pendentes),
             'count_lancamentos': lancamentos.count(),
-            'chart_labels':      json.dumps([str(d) for d in range(1, dias_no_mes + 1)]),
-            'chart_receitas':    json.dumps([rec_dia[d]  for d in range(1, dias_no_mes + 1)]),
-            'chart_despesas':    json.dumps([desp_dia[d] for d in range(1, dias_no_mes + 1)]),
+            'chart_labels':      [str(d) for d in range(1, dias_no_mes + 1)],
+            'chart_receitas':    [rec_dia[d]  for d in range(1, dias_no_mes + 1)],
+            'chart_despesas':    [desp_dia[d] for d in range(1, dias_no_mes + 1)],
             'mes':               mes,
             'ano':               ano,
             'nome_mes':          nomes_mes[mes],

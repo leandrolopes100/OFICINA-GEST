@@ -1,8 +1,11 @@
 import subprocess
+from datetime import timedelta
 from unittest import mock
 
+from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import CustomUser
 from core.versao import versao_sistema
@@ -256,6 +259,27 @@ class SessaoTests(TestCase):
         self.assertEqual(cookie['expires'], '')
         self.assertEqual(cookie['max-age'], '')
 
+    def test_sessao_expira_apos_1h_sem_uso(self):
+        self.client.force_login(self.usuario)
+        agora = timezone.now()
+
+        with mock.patch('django.utils.timezone.now', return_value=agora + timedelta(minutes=59)):
+            self.assertEqual(self.client.get('/clientes/').status_code, 200)
+
+        with mock.patch('django.utils.timezone.now', return_value=agora + timedelta(minutes=59 + 61)):
+            resposta = self.client.get('/clientes/')
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn(reverse('accounts:login'), resposta['Location'])
+
+    def test_uso_renova_o_prazo_da_sessao(self):
+        self.client.force_login(self.usuario)
+        agora = timezone.now()
+
+        for minutos in (50, 100, 150):
+            with mock.patch('django.utils.timezone.now', return_value=agora + timedelta(minutes=minutos)):
+                self.assertEqual(self.client.get('/clientes/').status_code, 200)
+
     def test_sair_encerra_a_sessao(self):
         self.client.force_login(self.usuario)
 
@@ -272,3 +296,60 @@ class SessaoTests(TestCase):
 
         self.assertIn('no-store', resposta['Cache-Control'])
         self.assertIn('private', resposta['Cache-Control'])
+
+
+class LimiteDeLoginTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = CustomUser.objects.create_user(username='recepcao', password='senha-forte-123', role='admin')
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def tentar(self, senha, usuario='recepcao', rota='accounts:login', ip='10.0.0.1'):
+        return self.client.post(
+            reverse(rota), {'username': usuario, 'password': senha}, HTTP_X_FORWARDED_FOR=ip,
+        )
+
+    def test_bloqueia_depois_de_cinco_senhas_erradas(self):
+        for _ in range(5):
+            self.assertEqual(self.tentar('errada').status_code, 200)
+        resposta = self.tentar('senha-forte-123')
+        self.assertEqual(resposta.status_code, 429)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_bloqueio_nao_afeta_outro_ip(self):
+        for _ in range(5):
+            self.tentar('errada')
+        self.assertEqual(self.tentar('senha-forte-123', ip='10.0.0.2').status_code, 302)
+
+    def test_login_certo_zera_as_falhas_do_usuario(self):
+        for _ in range(4):
+            self.tentar('errada')
+        self.assertEqual(self.tentar('senha-forte-123').status_code, 302)
+        self.client.logout()
+        for _ in range(4):
+            self.tentar('errada')
+        self.assertEqual(self.tentar('senha-forte-123').status_code, 302)
+
+    def test_bloqueia_ip_que_tenta_muitos_usuarios(self):
+        for numero in range(20):
+            self.tentar('errada', usuario=f'usuario{numero}')
+        self.assertEqual(self.tentar('senha-forte-123').status_code, 429)
+
+    def test_vale_tambem_para_o_admin(self):
+        for _ in range(5):
+            self.tentar('errada', rota='admin:login')
+        self.assertEqual(self.tentar('senha-forte-123', rota='admin:login').status_code, 429)
+
+    def test_limita_pedidos_de_redefinicao_de_senha(self):
+        for _ in range(5):
+            resposta = self.client.post(
+                reverse('accounts:password_reset'), {'email': 'x@exemplo.com'}, HTTP_X_FORWARDED_FOR='10.0.0.1',
+            )
+            self.assertEqual(resposta.status_code, 302)
+        resposta = self.client.post(
+            reverse('accounts:password_reset'), {'email': 'x@exemplo.com'}, HTTP_X_FORWARDED_FOR='10.0.0.1',
+        )
+        self.assertEqual(resposta.status_code, 429)
