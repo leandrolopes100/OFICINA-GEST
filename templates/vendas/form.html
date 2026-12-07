@@ -1,0 +1,292 @@
+{% extends 'base.html' %}
+
+{% block title %}Nova venda balcão{% endblock %}
+
+{% block extra_css %}
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet">
+<style>
+  .fs-table th { font-size:.78rem; font-weight:600; color:#6c757d; padding:6px 8px; white-space:nowrap; }
+  .fs-table td { vertical-align:top; padding:4px 6px; }
+  .fs-table .form-control, .fs-table .form-select { font-size:.85rem; }
+  .total-cell { font-size:.85rem; font-weight:500; min-width:80px; text-align:right; padding-top:.6rem !important; }
+  .linha-aviso { font-size:.75rem; margin-top:2px; }
+  #totais-bar { background:#fff; border-top:2px solid #e9ecef; }
+  .select2-container { width:100% !important; }
+  .fs-errors { font-size:.8rem; color:#dc3545; margin:0; padding:0 0 0 .3rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0 fw-bold">
+    <i class="bi bi-bag-plus-fill text-primary"></i> Nova venda balcão
+  </h4>
+  <a href="{% url 'vendas:lista' %}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left"></i> Voltar
+  </a>
+</div>
+
+<form method="post" id="venda-form" novalidate>
+{% csrf_token %}
+
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-person"></i> Comprador e pagamento</div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-5">
+        <label class="form-label" for="id_cliente">{{ form.cliente.label }} <span class="text-muted small">(opcional)</span></label>
+        {{ form.cliente }}
+        {% if form.cliente.errors %}<p class="fs-errors">{{ form.cliente.errors|join:", " }}</p>{% endif %}
+      </div>
+      <div class="col-md-4" id="campo-nome-cliente">
+        <label class="form-label" for="{{ form.nome_cliente.id_for_label }}">{{ form.nome_cliente.label }}</label>
+        {{ form.nome_cliente }}
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="{{ form.forma_pagamento.id_for_label }}">{{ form.forma_pagamento.label }} <span class="text-danger">*</span></label>
+        {{ form.forma_pagamento }}
+        {% if form.forma_pagamento.errors %}<p class="fs-errors">{{ form.forma_pagamento.errors|join:", " }}</p>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-box-seam"></i> Peças</span>
+    <button type="button" class="btn btn-sm btn-outline-primary" id="btn-add-item">
+      <i class="bi bi-plus-lg"></i> Adicionar peça
+    </button>
+  </div>
+  <div class="card-body p-0">
+    {{ formset.management_form }}
+    <div class="table-responsive">
+      <table class="table table-sm mb-0 fs-table">
+        <thead class="table-light">
+          <tr>
+            <th style="width:32%">Peça <span class="text-danger">*</span></th>
+            <th style="width:28%">Descrição</th>
+            <th style="width:10%">Qtd</th>
+            <th style="width:13%">Preço unit. (R$)</th>
+            <th style="width:11%" class="text-end pe-3">Total</th>
+            <th style="width:6%"></th>
+          </tr>
+        </thead>
+        <tbody id="tbody-itens">
+          {% for f in formset %}
+          <tr class="fs-row">
+            <td>
+              {{ f.produto }}
+              <div class="linha-aviso text-muted" data-estoque></div>
+              {% for erro in f.non_field_errors %}<p class="fs-errors">{{ erro }}</p>{% endfor %}
+            </td>
+            <td>{{ f.descricao }}</td>
+            <td>
+              {{ f.quantidade }}
+              {% if f.quantidade.errors %}<p class="fs-errors">{{ f.quantidade.errors|join:", " }}</p>{% endif %}
+            </td>
+            <td>
+              {{ f.preco_unitario }}
+              <div class="linha-aviso text-danger" data-custo></div>
+            </td>
+            <td class="total-cell pe-3">—</td>
+            <td>
+              <button type="button" class="btn btn-sm btn-outline-danger btn-remove" title="Remover">
+                <i class="bi bi-trash3"></i>
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-md-9">
+        <label class="form-label" for="{{ form.observacoes.id_for_label }}">{{ form.observacoes.label }}</label>
+        {{ form.observacoes }}
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="{{ form.desconto_valor.id_for_label }}">{{ form.desconto_valor.label }}</label>
+        {{ form.desconto_valor }}
+        {% if form.desconto_valor.errors %}<p class="fs-errors">{{ form.desconto_valor.errors|join:", " }}</p>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="totais-bar" class="card mb-4 sticky-bottom shadow-sm">
+  <div class="card-body py-2 d-flex justify-content-between align-items-center flex-wrap gap-3">
+    <div class="d-flex flex-wrap gap-4 align-items-center">
+      <span class="text-muted small">Peças: <strong id="sum-itens">R$ 0,00</strong></span>
+      <span class="text-muted small">Desconto: <strong id="sum-desc">R$ 0,00</strong></span>
+      <span class="fw-bold fs-6 text-primary">Total: <span id="sum-total">R$ 0,00</span></span>
+    </div>
+    <button type="submit" class="btn btn-success px-4" id="btn-finalizar">
+      <i class="bi bi-check2-circle"></i> Finalizar venda
+    </button>
+  </div>
+</div>
+
+</form>
+
+<template id="tmpl-item">
+  <tr class="fs-row">
+    <td>
+      <select name="item-IDX-produto" class="form-select sel-produto" style="font-size:.85rem">
+        <option value="">— selecione a peça —</option>
+        {% for p in formset.empty_form.fields.produto.queryset %}
+        <option value="{{ p.pk }}">{{ p }}</option>
+        {% endfor %}
+      </select>
+      <div class="linha-aviso text-muted" data-estoque></div>
+    </td>
+    <td><input type="text" name="item-IDX-descricao" class="form-control" style="font-size:.85rem"
+               placeholder="Descrição da peça" maxlength="300"></td>
+    <td><input type="number" name="item-IDX-quantidade" class="form-control qtd" style="font-size:.85rem"
+               value="1" step="0.001" min="0.001"></td>
+    <td>
+      <input type="number" name="item-IDX-preco_unitario" class="form-control preco" style="font-size:.85rem"
+             step="0.01" min="0" placeholder="0,00">
+      <div class="linha-aviso text-danger" data-custo></div>
+    </td>
+    <td class="total-cell pe-3">—</td>
+    <td>
+      <button type="button" class="btn btn-sm btn-outline-danger btn-remove" title="Remover">
+        <i class="bi bi-trash3"></i>
+      </button>
+    </td>
+  </tr>
+</template>
+
+{{ produtos_data|json_script:"data-produtos" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+{% include 'includes/_select2_preco.html' %}
+<script>
+'use strict';
+
+const PRODUTOS = JSON.parse(document.getElementById('data-produtos').textContent);
+const brl = v => parseFloat(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const qtdFmt = v => parseFloat(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+
+function s2base(el, opts) {
+  if ($(el).data('select2')) return;
+  $(el).select2(Object.assign({
+    theme: 'bootstrap-5', width: '100%',
+    language: { noResults: () => 'Nenhum resultado' },
+  }, opts));
+}
+
+function quantidadePedida(produtoId) {
+  let soma = 0;
+  document.querySelectorAll('#tbody-itens .fs-row').forEach(linha => {
+    if (linha.querySelector('.sel-produto')?.value === produtoId) {
+      soma += parseFloat(linha.querySelector('.qtd')?.value) || 0;
+    }
+  });
+  return soma;
+}
+
+function avisosDaLinha(linha) {
+  const id = linha.querySelector('.sel-produto')?.value;
+  const produto = PRODUTOS[id];
+  const avisoEstoque = linha.querySelector('[data-estoque]');
+  const avisoCusto = linha.querySelector('[data-custo]');
+  avisoEstoque.textContent = '';
+  avisoEstoque.className = 'linha-aviso text-muted';
+  avisoCusto.textContent = '';
+  if (!produto) return;
+
+  const pedido = quantidadePedida(id);
+  avisoEstoque.textContent = `Em estoque: ${qtdFmt(produto.estoque)} ${produto.unidade}`;
+  if (pedido > produto.estoque) {
+    avisoEstoque.className = 'linha-aviso text-danger fw-semibold';
+    avisoEstoque.textContent += ' — quantidade maior que o estoque';
+  }
+  const preco = parseFloat(linha.querySelector('.preco')?.value);
+  if (!isNaN(preco) && preco < produto.custo) {
+    avisoCusto.textContent = `Abaixo do custo (${brl(produto.custo)})`;
+  }
+}
+
+function recalc() {
+  let soma = 0;
+  document.querySelectorAll('#tbody-itens .fs-row').forEach(linha => {
+    const qtd = parseFloat(linha.querySelector('.qtd')?.value) || 0;
+    const preco = parseFloat(linha.querySelector('.preco')?.value) || 0;
+    const total = qtd * preco;
+    linha.querySelector('.total-cell').textContent = total > 0 ? brl(total) : '—';
+    soma += total;
+    avisosDaLinha(linha);
+  });
+  const desconto = parseFloat(document.querySelector('[name="desconto_valor"]')?.value) || 0;
+  document.getElementById('sum-itens').textContent = brl(soma);
+  document.getElementById('sum-desc').textContent = brl(desconto);
+  document.getElementById('sum-total').textContent = brl(Math.max(0, soma - desconto));
+}
+
+function initProdutoSelect(el) {
+  if (el.value && PRODUTOS[el.value]) el.dataset.autoDesc = PRODUTOS[el.value].nome;
+  s2base(el, { templateResult: select2OpcaoComPreco(precoDoCatalogo(PRODUTOS)) });
+  $(el).off('select2:select.fill').on('select2:select.fill', function () {
+    const produto = PRODUTOS[this.value];
+    if (!produto) return;
+    const linha = this.closest('tr.fs-row');
+    linha.querySelector('.preco').value = produto.preco.toFixed(2);
+    const desc = linha.querySelector('input[name$="-descricao"]');
+    if (!desc.value || desc.value === (this.dataset.autoDesc || '')) desc.value = produto.nome;
+    this.dataset.autoDesc = produto.nome;
+    recalc();
+  });
+}
+
+function addLinha() {
+  const tbody = document.getElementById('tbody-itens');
+  const contador = document.getElementById('id_item-TOTAL_FORMS');
+  const idx = parseInt(contador.value);
+  const tmp = document.createElement('tbody');
+  tmp.innerHTML = document.getElementById('tmpl-item').innerHTML.replaceAll('IDX', idx);
+  const linha = tmp.firstElementChild;
+  tbody.appendChild(linha);
+  contador.value = idx + 1;
+  const sel = linha.querySelector('.sel-produto');
+  initProdutoSelect(sel);
+  $(sel).select2('open');
+}
+
+function alternarNomeCliente() {
+  const temCliente = !!document.getElementById('id_cliente').value;
+  document.getElementById('campo-nome-cliente').classList.toggle('d-none', temCliente);
+}
+
+$(document).on('input', '#tbody-itens .qtd, #tbody-itens .preco, [name="desconto_valor"]', recalc);
+$(document).on('click', '.btn-remove', function () {
+  this.closest('tr.fs-row').remove();
+  recalc();
+});
+document.getElementById('btn-add-item').addEventListener('click', addLinha);
+
+document.getElementById('venda-form').addEventListener('submit', function (evento) {
+  const botao = document.getElementById('btn-finalizar');
+  if (botao.disabled) { evento.preventDefault(); return; }
+  botao.disabled = true;
+  botao.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Registrando...';
+});
+
+$(document).ready(function () {
+  s2base(document.getElementById('id_cliente'), { allowClear: true, placeholder: '— Sem cadastro —' });
+  $('#id_cliente').on('change', alternarNomeCliente);
+  alternarNomeCliente();
+  document.querySelectorAll('#tbody-itens .sel-produto').forEach(initProdutoSelect);
+  recalc();
+});
+</script>
+{% endblock %}

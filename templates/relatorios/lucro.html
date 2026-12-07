@@ -143,7 +143,7 @@
 </div>
 {% endif %}
 
-{% if lucro.qtd_receitas_sem_os or lucro.qtd_custo_estimado or lucro.qtd_abaixo_do_custo %}
+{% if lucro.qtd_receitas_sem_os or lucro.qtd_custo_estimado or lucro.qtd_abaixo_do_custo or lucro.qtd_balcao_abaixo_do_custo %}
 <div class="alert alert-warning small">
   <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill"></i> Atenção ao ler os números</div>
   <ul class="mb-0 ps-3">
@@ -156,6 +156,9 @@
     {% if lucro.qtd_abaixo_do_custo %}
     <li class="text-danger">{{ lucro.qtd_abaixo_do_custo }} OS com peça vendida abaixo do custo.</li>
     {% endif %}
+    {% if lucro.qtd_balcao_abaixo_do_custo %}
+    <li class="text-danger">{{ lucro.qtd_balcao_abaixo_do_custo }} venda{{ lucro.qtd_balcao_abaixo_do_custo|pluralize }} balcão com peça vendida abaixo do custo.</li>
+    {% endif %}
   </ul>
 </div>
 {% endif %}
@@ -167,6 +170,9 @@
       <div class="card-body p-0">
         <div class="dre">
           <div class="dre-linha"><span>Receitas de OS</span><span class="dre-valor">{{ lucro.receita_os|currency }}</span></div>
+          {% if lucro.receita_balcao %}
+          <div class="dre-linha"><span>Vendas balcão</span><span class="dre-valor">{{ lucro.receita_balcao|currency }}</span></div>
+          {% endif %}
           {% if lucro.receita_sem_os %}
           <div class="dre-linha"><span>Receitas sem OS</span><span class="dre-valor">{{ lucro.receita_sem_os|currency }}</span></div>
           {% endif %}
@@ -194,7 +200,7 @@
         <div class="fora-item">
           <div class="kpi-label mb-1"><i class="bi bi-box-arrow-in-down"></i> Investido em estoque</div>
           <div class="fora-valor">{{ lucro.compras_de_pecas|currency }}</div>
-          <div class="kpi-sub">compras de peças pagas no mês; viram custo quando usadas numa OS</div>
+          <div class="kpi-sub">compras de peças pagas no mês; viram custo quando usadas numa OS ou vendidas no balcão</div>
         </div>
         <div class="fora-item">
           <div class="kpi-label mb-1"><i class="bi bi-hourglass-split"></i> A receber hoje</div>
@@ -257,7 +263,7 @@
         <tr>
           <td colspan="2">Total das OS{% if is_paginated %} <span class="fw-normal text-muted small">(todas as páginas)</span>{% endif %}</td>
           <td class="valor text-end">{{ lucro.receita_os|currency }}</td>
-          <td class="valor text-end text-danger">{{ lucro.custo_pecas|currency }}</td>
+          <td class="valor text-end text-danger">{{ lucro.custo_pecas_os|currency }}</td>
           <td class="valor text-end text-danger">{{ lucro.taxas_os|currency }}</td>
           <td class="valor text-end {% if lucro.lucro_os < 0 %}text-danger{% else %}text-success{% endif %}">{{ lucro.lucro_os|currency }}</td>
           <td class="valor text-end">{% if lucro.margem_os is not None %}{{ lucro.margem_os|floatformat:1 }}%{% else %}—{% endif %}</td>
@@ -270,4 +276,40 @@
     {% include 'includes/_paginacao.html' with rotulo='OS' classe='card-footer' %}
   </div>
 </div>
+
+{% if lucro.qtd_vendas_balcao %}
+<div class="card mb-3">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-bag-check"></i> Vendas balcão <span class="badge bg-secondary-subtle text-secondary-emphasis fw-normal ms-1">{{ lucro.qtd_vendas_balcao }}</span></span>
+    <a href="{% url 'vendas:lista' %}" class="btn btn-sm btn-outline-secondary nao-imprimir">Ver vendas</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table mb-0 align-middle tabela-os">
+      <thead>
+        <tr>
+          <th></th>
+          <th class="text-end">Recebido</th>
+          <th class="text-end">Peças</th>
+          <th class="text-end">Taxa</th>
+          <th class="text-end">Lucro</th>
+          <th class="text-end">Margem</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="{% if lucro.lucro_balcao < 0 %}table-danger{% endif %}">
+          <td>
+            Total do mês
+            {% if lucro.qtd_balcao_abaixo_do_custo %}<span class="badge text-bg-danger ms-1">{{ lucro.qtd_balcao_abaixo_do_custo }} abaixo do custo</span>{% endif %}
+          </td>
+          <td class="valor text-end">{{ lucro.receita_balcao|currency }}</td>
+          <td class="valor text-end text-danger">{{ lucro.custo_balcao|currency }}</td>
+          <td class="valor text-end text-danger">{% if lucro.taxas_balcao %}{{ lucro.taxas_balcao|currency }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td class="valor text-end fw-bold {% if lucro.lucro_balcao < 0 %}text-danger{% else %}text-success{% endif %}">{{ lucro.lucro_balcao|currency }}</td>
+          <td class="valor text-end">{% if lucro.margem_balcao is not None %}{{ lucro.margem_balcao|floatformat:1 }}%{% else %}—{% endif %}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

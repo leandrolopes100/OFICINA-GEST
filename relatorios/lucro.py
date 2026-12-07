@@ -37,6 +37,11 @@ class LinhaOS:
 @dataclass
 class LucroDoMes:
     receita_os: Decimal = ZERO
+    receita_balcao: Decimal = ZERO
+    custo_balcao: Decimal = ZERO
+    taxas_balcao: Decimal = ZERO
+    qtd_vendas_balcao: int = 0
+    qtd_balcao_abaixo_do_custo: int = 0
     receita_sem_os: Decimal = ZERO
     qtd_receitas_sem_os: int = 0
     custo_pecas: Decimal = ZERO
@@ -49,7 +54,7 @@ class LucroDoMes:
 
     @property
     def faturamento(self):
-        return self.receita_os + self.receita_sem_os
+        return self.receita_os + self.receita_balcao + self.receita_sem_os
 
     @property
     def lucro_bruto(self):
@@ -70,6 +75,18 @@ class LucroDoMes:
     @property
     def margem_liquida(self):
         return _margem(self.lucro_liquido, self.faturamento)
+
+    @property
+    def custo_pecas_os(self):
+        return sum((linha.custo_pecas for linha in self.linhas), ZERO)
+
+    @property
+    def lucro_balcao(self):
+        return self.receita_balcao - self.custo_balcao - self.taxas_balcao
+
+    @property
+    def margem_balcao(self):
+        return _margem(self.lucro_balcao, self.receita_balcao)
 
     @property
     def taxas_os(self):
@@ -125,6 +142,7 @@ class LucroDoMes:
 def calcular_lucro_do_mes(mes, ano):
     from financeiro.models import Lancamento
     from ordens_servico.models import ItemOSPeca, OrdemServico
+    from vendas.models import ItemVenda
 
     resultado = LucroDoMes()
     pagos_no_mes = Lancamento.objects.filter(
@@ -158,7 +176,24 @@ def calcular_lucro_do_mes(mes, ano):
         resultado.custo_pecas += linha.custo_pecas
         resultado.taxas += linha.taxa
 
-    sem_os = pagos_no_mes.filter(tipo='receita', ordem_servico__isnull=True)
+    receitas_balcao = list(
+        pagos_no_mes.filter(tipo='receita', venda_balcao__isnull=False).select_related('venda_balcao')
+    )
+    ids_vendas = {receita.venda_balcao_id for receita in receitas_balcao if receita.venda_balcao.status == 'finalizada'}
+    itens_por_venda = defaultdict(list)
+    for item in ItemVenda.objects.filter(venda_id__in=ids_vendas):
+        itens_por_venda[item.venda_id].append(item)
+    for receita in receitas_balcao:
+        itens = itens_por_venda[receita.venda_balcao_id]
+        resultado.receita_balcao += receita.valor
+        resultado.custo_balcao += sum((item.custo_total for item in itens), ZERO)
+        resultado.taxas_balcao += receita.valor_taxa
+        resultado.qtd_vendas_balcao += 1
+        resultado.qtd_balcao_abaixo_do_custo += any(item.abaixo_do_custo for item in itens)
+    resultado.custo_pecas += resultado.custo_balcao
+    resultado.taxas += resultado.taxas_balcao
+
+    sem_os = pagos_no_mes.filter(tipo='receita', ordem_servico__isnull=True, venda_balcao__isnull=True)
     totais_sem_os = sem_os.aggregate(valor=Sum('valor'), taxa=Sum('valor_taxa'))
     resultado.receita_sem_os = totais_sem_os['valor'] or ZERO
     resultado.taxas += totais_sem_os['taxa'] or ZERO

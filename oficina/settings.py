@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     'estoque',
     'financeiro',
     'relatorios',
+    'vendas',
 ]
 
 MIDDLEWARE = [

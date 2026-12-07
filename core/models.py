@@ -28,7 +28,14 @@ class Historico(models.Model):
         related_name='historico',
         verbose_name='Ordem de Serviço',
     )
-    tipo      = models.CharField('Tipo', max_length=20, choices=TIPO_CHOICES, default='outro')
+    venda_balcao = models.ForeignKey(
+        'vendas.VendaBalcao',
+        on_delete=models.CASCADE,
+        null=True, blank=True,
+        related_name='historico',
+        verbose_name='Venda Balcão',
+    )
+    tipo     = models.CharField('Tipo', max_length=20, choices=TIPO_CHOICES, default='outro')
     descricao = models.TextField('Descrição')
     usuario   = models.ForeignKey(
         'accounts.CustomUser',
@@ -46,6 +53,7 @@ class Historico(models.Model):
         indexes             = [
             models.Index(fields=['orcamento',     'criado_em'], name='historico_orc_idx'),
             models.Index(fields=['ordem_servico', 'criado_em'], name='historico_os_idx'),
+            models.Index(fields=['venda_balcao',  'criado_em'], name='historico_venda_idx'),
         ]
 
     def __str__(self):

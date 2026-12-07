@@ -74,6 +74,7 @@ def _aba_resumo(livro, lucro, contexto):
     _linha_de_cabecalho(aba, linha, ['Resultado do mês', 'Valor', 'Margem'])
     linhas = [
         ('Receitas de OS', lucro.receita_os, None, {}),
+        ('Vendas balcão', lucro.receita_balcao, None, {}),
         ('Receitas sem OS', lucro.receita_sem_os, None, {}),
         ('Faturamento', lucro.faturamento, None, {'fonte': FONTE_NEGRITO, 'preenchimento': PREENCHIMENTO_SUBTOTAL}),
         ('(−) Custo das peças', -lucro.custo_pecas, None, {}),
@@ -201,6 +202,8 @@ def _aba_avisos(livro, lucro, contexto):
         avisos.append(f'{lucro.qtd_custo_estimado} OS com custo estimado (sem baixa de estoque registrada na época).')
     if lucro.qtd_abaixo_do_custo:
         avisos.append(f'{lucro.qtd_abaixo_do_custo} OS com peça vendida abaixo do custo.')
+    if lucro.qtd_balcao_abaixo_do_custo:
+        avisos.append(f'{lucro.qtd_balcao_abaixo_do_custo} venda(s) balcão com peça vendida abaixo do custo.')
     if not avisos:
         return
     aba = livro.create_sheet('Avisos')

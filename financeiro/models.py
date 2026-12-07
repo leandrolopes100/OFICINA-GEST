@@ -43,6 +43,11 @@ class Lancamento(models.Model):
         'ordens_servico.OrdemServico', on_delete=models.SET_NULL,
         null=True, blank=True, related_name='lancamentos', verbose_name='Ordem de Serviço'
     )
+    venda_balcao = models.ForeignKey(
+        'vendas.VendaBalcao', on_delete=models.SET_NULL,
+        null=True, blank=True, editable=False,
+        related_name='lancamentos', verbose_name='Venda Balcão',
+    )
     forma_pagamento = models.ForeignKey(
         FormaPagamento, on_delete=models.SET_NULL,
         null=True, blank=True, verbose_name='Forma de Pagamento'

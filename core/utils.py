@@ -44,7 +44,7 @@ def calcular_taxa(valor, forma_pagamento):
     return Decimal('0')
 
 
-def registrar_historico(*, orcamento=None, ordem_servico=None,
+def registrar_historico(*, orcamento=None, ordem_servico=None, venda_balcao=None,
                         tipo='outro', descricao, usuario=None):
     """
     Registra um evento de auditoria no Historico.
@@ -55,6 +55,7 @@ def registrar_historico(*, orcamento=None, ordem_servico=None,
         Historico.objects.create(
             orcamento=orcamento,
             ordem_servico=ordem_servico,
+            venda_balcao=venda_balcao,
             tipo=tipo,
             descricao=descricao,
             usuario=usuario,

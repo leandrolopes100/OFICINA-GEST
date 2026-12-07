@@ -108,6 +108,11 @@ class MovimentacaoEstoque(models.Model):
         null=True, blank=True, editable=False,
         related_name='movimentacoes_estoque', verbose_name='Ordem de Serviço',
     )
+    venda_balcao = models.ForeignKey(
+        'vendas.VendaBalcao', on_delete=models.SET_NULL,
+        null=True, blank=True, editable=False,
+        related_name='movimentacoes_estoque', verbose_name='Venda Balcão',
+    )
     observacao = models.TextField('Observação', blank=True)
     usuario = models.ForeignKey(
         'accounts.CustomUser', on_delete=models.SET_NULL,

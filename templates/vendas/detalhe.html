@@ -1,0 +1,209 @@
+{% extends 'base.html' %}
+{% load oficina_tags %}
+{% block title %}{{ venda }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0 fw-bold">
+    <i class="bi bi-bag-check-fill text-primary"></i> Venda {{ venda }}
+    <span class="badge bg-{% if venda.status == 'cancelada' %}secondary{% else %}success{% endif %} ms-2">{{ venda.get_status_display }}</span>
+  </h4>
+  <div class="d-flex gap-1 flex-wrap">
+    {% if venda.pode_cancelar and user.role == 'admin' %}
+    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalCancelarVenda">
+      <i class="bi bi-x-circle"></i> Cancelar venda
+    </button>
+    {% endif %}
+    <a href="{% url 'vendas:comprovante' venda.pk %}" class="btn btn-outline-primary btn-sm" target="_blank">
+      <i class="bi bi-printer"></i> Comprovante
+    </a>
+    <a href="{% url 'vendas:criar' %}" class="btn btn-primary btn-sm">
+      <i class="bi bi-plus-circle"></i> Nova venda
+    </a>
+    <a href="{% url 'vendas:lista' %}" class="btn btn-outline-secondary btn-sm" title="Voltar">
+      <i class="bi bi-arrow-left"></i>
+    </a>
+  </div>
+</div>
+
+{% if venda.status == 'cancelada' %}
+<div class="alert alert-secondary py-2">
+  <i class="bi bi-x-octagon"></i>
+  Cancelada em {{ venda.data_cancelamento|date:"d/m/Y H:i" }}
+  {% if venda.cancelado_por %}por {{ venda.cancelado_por.get_full_name|default:venda.cancelado_por.username }}{% endif %}.
+  Peças devolvidas ao estoque e receita estornada.
+  <div class="small mt-1"><strong>Motivo:</strong> {{ venda.motivo_cancelamento }}</div>
+</div>
+{% endif %}
+
+{% if itens_abaixo_do_custo and venda.status != 'cancelada' %}
+<div class="alert alert-warning py-2">
+  <i class="bi bi-exclamation-triangle-fill"></i> Peça vendida abaixo do custo:
+  {% for item in itens_abaixo_do_custo %}{{ item.descricao }} ({{ item.preco_unitario|currency }} &lt; custo {{ item.custo_unitario|currency }}){% if not forloop.last %}; {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="card mb-3">
+      <div class="card-header">Informações</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-5">Comprador</dt>
+          <dd class="col-7">
+            {% if venda.cliente %}<a href="{% url 'clientes:detail' venda.cliente.pk %}">{{ venda.cliente.nome }}</a>{% else %}{{ venda.comprador }}{% endif %}
+          </dd>
+          <dt class="col-5">Data</dt>
+          <dd class="col-7">{{ venda.data_venda|date:"d/m/Y H:i" }}</dd>
+          <dt class="col-5">Vendedor</dt>
+          <dd class="col-7">{{ venda.vendedor.get_full_name|default:venda.vendedor.username|default:"—" }}</dd>
+          {% if venda.observacoes %}
+          <dt class="col-5">Observações</dt>
+          <dd class="col-7">{{ venda.observacoes|linebreaksbr }}</dd>
+          {% endif %}
+        </dl>
+      </div>
+    </div>
+
+    <div class="card mb-3 {% if venda.status != 'cancelada' %}border-success{% endif %}">
+      <div class="card-header {% if venda.status != 'cancelada' %}bg-success text-white{% endif %} fw-semibold">
+        <i class="bi bi-cash-coin"></i>
+        {% if venda.status == 'cancelada' %}Pagamento estornado{% else %}Pagamento recebido{% endif %}
+      </div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-6">Peças</dt>
+          <dd class="col-6 text-end">{{ venda.subtotal|currency }}</dd>
+          {% if venda.desconto_valor %}
+          <dt class="col-6 text-danger">Desconto</dt>
+          <dd class="col-6 text-end text-danger">- {{ venda.desconto_valor|currency }}</dd>
+          {% endif %}
+          <dt class="col-6 fw-bold border-top pt-1">TOTAL</dt>
+          <dd class="col-6 text-end fw-bold border-top pt-1 fs-5">{{ venda.total|currency }}</dd>
+          <dt class="col-6">Forma</dt>
+          <dd class="col-6 text-end">{{ venda.forma_pagamento }}</dd>
+          {% if lancamento %}
+          <dt class="col-6">No financeiro</dt>
+          <dd class="col-6 text-end">
+            <span class="badge bg-{{ lancamento.status|status_badge }}">{{ lancamento.get_status_display }}</span>
+          </dd>
+          {% endif %}
+        </dl>
+      </div>
+    </div>
+
+    {% if resultado and venda.status != 'cancelada' %}
+    <div class="card mb-3 {% if resultado.lucro < 0 %}border-danger{% endif %}">
+      <div class="card-header"><i class="bi bi-graph-up-arrow"></i> Resultado da venda</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-6">Valor recebido</dt>
+          <dd class="col-6 text-end">{{ resultado.receita|currency }}</dd>
+          <dt class="col-6 text-danger">(−) Custo das peças</dt>
+          <dd class="col-6 text-end text-danger">{{ resultado.custo_pecas|currency }}</dd>
+          {% if resultado.taxa %}
+          <dt class="col-6 text-danger">(−) Taxa do cartão</dt>
+          <dd class="col-6 text-end text-danger">{{ resultado.taxa|currency }}</dd>
+          {% endif %}
+          <dt class="col-6 fw-bold border-top pt-1">Lucro</dt>
+          <dd class="col-6 text-end fw-bold border-top pt-1 fs-5 {% if resultado.lucro < 0 %}text-danger{% else %}text-success{% endif %}">
+            {{ resultado.lucro|currency }}
+          </dd>
+          {% if resultado.margem is not None %}
+          <dt class="col-6">Margem</dt>
+          <dd class="col-6 text-end">{{ resultado.margem|floatformat:1 }}%</dd>
+          {% endif %}
+        </dl>
+        <div class="text-muted mt-2">Custo das peças fixado no momento da venda.</div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-md-8">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-box-seam"></i> Peças vendidas</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead class="table-light">
+            <tr><th>Código</th><th>Descrição</th><th>Qtd</th><th>Valor Unit.</th><th class="text-end">Total</th></tr>
+          </thead>
+          <tbody>
+            {% for item in venda.itens.all %}
+            <tr>
+              <td class="text-muted">{{ item.produto.codigo }}</td>
+              <td>
+                {{ item.descricao }}
+                {% if item.abaixo_do_custo and venda.status != 'cancelada' %}<i class="bi bi-exclamation-triangle-fill text-warning" title="Abaixo do custo"></i>{% endif %}
+              </td>
+              <td>{{ item.quantidade|floatformat:"-3" }}</td>
+              <td>{{ item.preco_unitario|currency }}</td>
+              <td class="text-end">{{ item.total|currency }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if historico_list %}
+<div class="card mt-3">
+  <div class="card-header fw-semibold">
+    <i class="bi bi-clock-history text-secondary"></i> Histórico
+  </div>
+  <div class="card-body p-0">
+    <ul class="list-group list-group-flush">
+      {% for h in historico_list %}
+      <li class="list-group-item px-3 py-2">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <span class="badge bg-{{ h.tipo|historico_badge }} me-1" style="font-size:.65rem">{{ h.get_tipo_display }}</span>
+            <span class="small">{{ h.descricao }}</span>
+          </div>
+          <div class="text-muted text-nowrap" style="font-size:.75rem">
+            <div>{{ h.criado_em|date:"d/m/Y H:i" }}</div>
+            {% if h.usuario %}<div>{{ h.usuario.get_full_name|default:h.usuario.username }}</div>{% endif %}
+          </div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endif %}
+
+{% if venda.pode_cancelar and user.role == 'admin' %}
+<div class="modal fade" id="modalCancelarVenda" tabindex="-1" aria-labelledby="modalCancelarVendaTitulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="{% url 'vendas:cancelar' venda.pk %}">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalCancelarVendaTitulo">
+            <i class="bi bi-x-circle text-danger"></i> Cancelar venda {{ venda }}
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-2">As peças voltam para o estoque e a receita de <strong>{{ venda.total|currency }}</strong> fica cancelada no financeiro.</p>
+          <label class="form-label fw-semibold" for="motivoCancelamento">Motivo <span class="text-danger">*</span></label>
+          <textarea name="motivo" id="motivoCancelamento" class="form-control" rows="2" required
+                    placeholder="Ex.: cliente devolveu a peça"></textarea>
+          <small class="text-muted">Esta ação não pode ser desfeita.</small>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+            <i class="bi bi-arrow-left"></i> Não, manter
+          </button>
+          <button type="submit" class="btn btn-danger">
+            <i class="bi bi-x-circle"></i> Sim, cancelar venda
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

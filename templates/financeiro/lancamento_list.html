@@ -94,6 +94,11 @@
                 [{{ lanc.ordem_servico }}]
               </a>
               {% endif %}
+              {% if lanc.venda_balcao %}
+              <a href="{% url 'vendas:detalhe' lanc.venda_balcao.pk %}" class="ms-1 text-muted small">
+                [{{ lanc.venda_balcao }}]
+              </a>
+              {% endif %}
             </td>
             <td>
               <span class="badge {% if lanc.tipo == 'receita' %}bg-success{% else %}bg-danger{% endif %}">

@@ -113,6 +113,11 @@
     <a href="/ordens-servico/" class="nav-link {% if 'ordens-servico' in request.path %}active{% endif %}">
       <i class="bi bi-clipboard2-check-fill"></i> Ordens de Serviço
     </a>
+    {% if user.role == 'admin' or user.role == 'recepcionista' %}
+    <a href="/vendas/" class="nav-link {% if request.path|slice:':8' == '/vendas/' %}active{% endif %}">
+      <i class="bi bi-bag-check-fill"></i> Venda Balcão
+    </a>
+    {% endif %}
     <div class="section-label">Estoque</div>
     <a href="/estoque/" class="nav-link {% if 'estoque' in request.path and 'fornecedores' not in request.path and 'movimentacoes' not in request.path %}active{% endif %}">
       <i class="bi bi-boxes"></i> Produtos

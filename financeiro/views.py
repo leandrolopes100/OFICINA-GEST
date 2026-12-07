@@ -22,7 +22,7 @@ class LancamentoListView(RoleRequiredMixin, ListView):
     allowed_roles = ['admin', 'recepcionista']
 
     def get_queryset(self):
-        qs = Lancamento.objects.select_related('forma_pagamento', 'ordem_servico').order_by('-data_competencia')
+        qs = Lancamento.objects.select_related('forma_pagamento', 'ordem_servico', 'venda_balcao').order_by('-data_competencia')
         tipo   = self.request.GET.get('tipo')
         status = self.request.GET.get('status')
         q      = self.request.GET.get('q')
@@ -116,17 +116,34 @@ class LancamentoPagarView(RoleRequiredMixin, View):
         return redirect(reverse('financeiro:list'))
 
 
+def _bloqueio_lancamento_de_venda(request, lancamento):
+    if not lancamento.venda_balcao_id:
+        return None
+    messages.error(
+        request,
+        f'Este lançamento é da venda balcão {lancamento.venda_balcao}. '
+        'Para estornar, cancele a venda: as peças voltam ao estoque junto.',
+    )
+    return redirect(reverse('vendas:detalhe', kwargs={'pk': lancamento.venda_balcao_id}))
+
+
 class LancamentoDeleteView(RoleRequiredMixin, View):
     allowed_roles = ['admin']
 
     def get(self, request, pk):
         lancamento = get_object_or_404(Lancamento, pk=pk)
+        bloqueio = _bloqueio_lancamento_de_venda(request, lancamento)
+        if bloqueio:
+            return bloqueio
         return render(request, 'financeiro/lancamento_confirm_delete.html', {
             'lancamento': lancamento,
         })
 
     def post(self, request, pk):
         lancamento = get_object_or_404(Lancamento, pk=pk)
+        bloqueio = _bloqueio_lancamento_de_venda(request, lancamento)
+        if bloqueio:
+            return bloqueio
         descricao  = lancamento.descricao
         lancamento.delete()
         messages.success(request, f'Lançamento "{descricao}" excluído com sucesso.')
