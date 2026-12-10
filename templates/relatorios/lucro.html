@@ -91,8 +91,8 @@
     <div class="col-6 col-md-3">
       <div class="kpi-col" style="--kpi-cor:#dc3545">
         <div class="kpi-label"><i class="bi bi-box-seam"></i> Custo das Peças</div>
-        <div class="kpi-value text-danger">{{ lucro.custo_pecas|currency }}</div>
-        <div class="kpi-sub">peças usadas nas OS pagas</div>
+        <div class="kpi-value text-danger">{{ lucro.custo_pecas_liquido|currency }}</div>
+        <div class="kpi-sub">peças usadas nas OS pagas{% if lucro.custo_devolvido or lucro.resultado_fornecedor %}, já com as devoluções{% endif %}</div>
       </div>
     </div>
     <div class="col-6 col-md-3">
@@ -177,7 +177,18 @@
           <div class="dre-linha"><span>Receitas sem OS</span><span class="dre-valor">{{ lucro.receita_sem_os|currency }}</span></div>
           {% endif %}
           <div class="dre-linha subtotal"><span>Faturamento</span><span class="dre-valor">{{ lucro.faturamento|currency }}</span></div>
+          {% if lucro.devolucoes %}
+          <div class="dre-linha"><span><span class="dre-sinal">−</span>Devoluções a clientes</span><span class="dre-valor text-danger">{{ lucro.devolucoes|currency }}</span></div>
+          {% endif %}
           <div class="dre-linha"><span><span class="dre-sinal">−</span>Custo das peças</span><span class="dre-valor text-danger">{{ lucro.custo_pecas|currency }}</span></div>
+          {% if lucro.custo_devolvido %}
+          <div class="dre-linha"><span><span class="dre-sinal text-success">+</span>Custo das peças que voltaram ao estoque</span><span class="dre-valor text-success">{{ lucro.custo_devolvido|currency }}</span></div>
+          {% endif %}
+          {% if lucro.resultado_fornecedor > 0 %}
+          <div class="dre-linha"><span><span class="dre-sinal text-success">+</span>Recuperado de fornecedores</span><span class="dre-valor text-success">{{ lucro.resultado_fornecedor|currency }}</span></div>
+          {% elif lucro.perda_fornecedor %}
+          <div class="dre-linha"><span><span class="dre-sinal">−</span>Perda em devolução a fornecedor</span><span class="dre-valor text-danger">{{ lucro.perda_fornecedor|currency }}</span></div>
+          {% endif %}
           <div class="dre-linha"><span><span class="dre-sinal">−</span>Taxas de cartão</span><span class="dre-valor text-danger">{{ lucro.taxas|currency }}</span></div>
           <div class="dre-linha subtotal"><span>Lucro bruto{% if lucro.margem_bruta is not None %} <span class="dre-margem">margem {{ lucro.margem_bruta|floatformat:1 }}%</span>{% endif %}</span><span class="dre-valor">{{ lucro.lucro_bruto|currency }}</span></div>
           <div class="dre-linha"><span><span class="dre-sinal">−</span>Despesas da oficina</span><span class="dre-valor text-danger">{{ lucro.despesas|currency }}</span></div>

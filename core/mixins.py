@@ -2,6 +2,15 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 
 
+class DadosPessoaisRequiredMixin(LoginRequiredMixin):
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated and not request.user.ve_dados_pessoais:
+            negado = PermissionDenied()
+            negado.perfis_permitidos = ['admin', 'recepcionista']
+            raise negado
+        return super().dispatch(request, *args, **kwargs)
+
+
 class RoleRequiredMixin(LoginRequiredMixin):
     allowed_roles = []
 

@@ -128,6 +128,11 @@
     <a href="/estoque/fornecedores/" class="nav-link {% if 'fornecedores' in request.path %}active{% endif %}">
       <i class="bi bi-truck"></i> Fornecedores
     </a>
+    {% if user.role == 'admin' or user.role == 'recepcionista' %}
+    <a href="/devolucoes/fornecedor/" class="nav-link {% if '/devolucoes/fornecedor' in request.path %}active{% endif %}">
+      <i class="bi bi-box-arrow-up-right"></i> Devol. a Fornecedor
+    </a>
+    {% endif %}
     <a href="/estoque/alertas/" class="nav-link {% if 'alertas' in request.path %}active{% endif %}">
       <i class="bi bi-exclamation-triangle-fill text-warning"></i> Alertas de Estoque
     </a>

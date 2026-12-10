@@ -122,6 +122,7 @@
   <div class="total-linha"><span>Serviços</span><span>{{ ordem.subtotal_servicos|currency }}</span></div>
   <div class="total-linha"><span>Peças</span><span>{{ ordem.subtotal_pecas|currency }}</span></div>
   {% if ordem.desconto_valor %}<div class="total-linha text-success"><span>Desconto</span><span>- {{ ordem.desconto_valor|currency }}</span></div>{% endif %}
+  {% if ordem.abatimento_devolucoes %}<div class="total-linha text-success"><span>Peças devolvidas</span><span>- {{ ordem.abatimento_devolucoes|currency }}</span></div>{% endif %}
   <div class="total-linha total-final"><span>Total</span><span>{{ ordem.total|currency }}</span></div>
   {% if ordem.pode_editar %}<div class="text-muted small mt-2">Valores parciais: podem mudar até a conclusão do serviço.</div>{% endif %}
 </div>

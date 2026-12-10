@@ -2,6 +2,7 @@ import subprocess
 from datetime import timedelta
 from unittest import mock
 
+from django.conf import settings
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
@@ -255,7 +256,7 @@ class SessaoTests(TestCase):
             reverse('accounts:login'), {'username': 'atendente', 'password': 'senha-forte-123'},
         )
 
-        cookie = resposta.cookies['sessionid']
+        cookie = resposta.cookies[settings.SESSION_COOKIE_NAME]
         self.assertEqual(cookie['expires'], '')
         self.assertEqual(cookie['max-age'], '')
 

@@ -118,7 +118,7 @@ class ProdutoForm(forms.ModelForm):
 class MovimentacaoForm(forms.ModelForm):
     class Meta:
         model = MovimentacaoEstoque
-        fields = ['produto', 'tipo', 'quantidade', 'custo_unitario', 'nota_fiscal', 'observacao']
+        fields = ['produto', 'tipo', 'quantidade', 'custo_unitario', 'fornecedor', 'nota_fiscal', 'observacao']
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -132,12 +132,16 @@ class MovimentacaoForm(forms.ModelForm):
             lambda p: f"{p.nome} [{p.codigo}] — {float(p.estoque_atual):g} {p.get_unidade_display()}"
         )
         self.fields['produto'].empty_label = '— Selecione o produto —'
+        self.fields['fornecedor'].queryset = Fornecedor.objects.filter(ativo=True)
+        self.fields['fornecedor'].empty_label = '— O do cadastro da peça —'
+        self.fields['fornecedor'].help_text = 'De quem foi esta compra. Usado só em entradas.'
 
         self.helper = FormHelper()
         self.helper.layout = Layout(
             'produto',
             Row(Column('tipo', css_class='col-md-4'), Column('quantidade', css_class='col-md-4'), Column('custo_unitario', css_class='col-md-4')),
-            Row(Column('nota_fiscal', css_class='col-md-6'), Column('observacao', css_class='col-md-6')),
+            Row(Column('fornecedor', css_class='col-md-6'), Column('nota_fiscal', css_class='col-md-6')),
+            'observacao',
             Submit('submit', 'Registrar Movimentação', css_class='btn btn-primary'),
         )
 
@@ -146,6 +150,8 @@ class MovimentacaoForm(forms.ModelForm):
         tipo = cleaned.get('tipo')
         produto = cleaned.get('produto')
         quantidade = cleaned.get('quantidade')
+        if tipo != 'entrada':
+            cleaned['fornecedor'] = None
         if tipo == 'saida' and produto and quantidade:
             if produto.estoque_atual < quantidade:
                 raise forms.ValidationError(

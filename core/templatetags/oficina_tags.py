@@ -1,6 +1,8 @@
 from django import template
 from decimal import Decimal
 
+from core.whatsapp import mascarar_telefones_no_texto
+
 register = template.Library()
 
 
@@ -43,6 +45,13 @@ def status_badge(status):
         'vencido': 'danger',
     }
     return badges.get(status, 'secondary')
+
+
+@register.filter
+def descricao_para(historico, usuario):
+    if usuario.ve_dados_pessoais:
+        return historico.descricao
+    return mascarar_telefones_no_texto(historico.descricao)
 
 
 @register.simple_tag

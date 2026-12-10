@@ -26,3 +26,7 @@ class CustomUser(AbstractUser):
     @property
     def is_mecanico_role(self):
         return self.role == 'mecanico'
+
+    @property
+    def ve_dados_pessoais(self):
+        return self.is_superuser or not self.is_mecanico_role

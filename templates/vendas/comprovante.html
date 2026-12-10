@@ -419,7 +419,7 @@
   </div>
 
   <div class="print-footer">
-    <span>Oficina Gest - Sistema de Gestão · <a href="https://lopsystem.com.br" target="_blank" rel="noopener" style="color:inherit">lopsystem.com.br</a></span>
+    <span>Oficina Gest - Sistema de Gestão · <a href="https://lopsystem.com.br" target="_blank" rel="noopener" style="color:inherit">lopsystem.com.br</a><br>Aviso de privacidade: <a href="{% url 'privacidade' %}" target="_blank" rel="noopener" style="color:inherit">{{ request.get_host }}{% url 'privacidade' %}</a></span>
     <span>V-{{ venda.numero }} · Emitido em: {{ venda.data_venda|date:"d/m/Y" }}</span>
   </div>
 

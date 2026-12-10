@@ -5,12 +5,14 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db.models import Exists, OuterRef, Sum
 
 CATEGORIA_COMPRA_DE_PECAS = 'fornecedor'
+CATEGORIA_DEVOLUCAO = 'devolucao'
+CATEGORIA_RESSARCIMENTO = 'ressarcimento'
 STATUS_OS_A_RECEBER = ('concluida', 'entregue')
 ZERO = Decimal('0')
 
 
 def _margem(lucro, receita):
-    if not receita:
+    if receita <= 0:
         return None
     return (lucro / receita * 100).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
 
@@ -44,6 +46,9 @@ class LucroDoMes:
     qtd_balcao_abaixo_do_custo: int = 0
     receita_sem_os: Decimal = ZERO
     qtd_receitas_sem_os: int = 0
+    devolucoes: Decimal = ZERO
+    custo_devolvido: Decimal = ZERO
+    resultado_fornecedor: Decimal = ZERO
     custo_pecas: Decimal = ZERO
     taxas: Decimal = ZERO
     despesas_por_categoria: list = field(default_factory=list)
@@ -57,8 +62,20 @@ class LucroDoMes:
         return self.receita_os + self.receita_balcao + self.receita_sem_os
 
     @property
+    def receita_liquida(self):
+        return self.faturamento - self.devolucoes
+
+    @property
+    def custo_pecas_liquido(self):
+        return self.custo_pecas - self.custo_devolvido - self.resultado_fornecedor
+
+    @property
+    def perda_fornecedor(self):
+        return max(-self.resultado_fornecedor, ZERO)
+
+    @property
     def lucro_bruto(self):
-        return self.faturamento - self.custo_pecas - self.taxas
+        return self.receita_liquida - self.custo_pecas_liquido - self.taxas
 
     @property
     def despesas(self):
@@ -70,11 +87,11 @@ class LucroDoMes:
 
     @property
     def margem_bruta(self):
-        return _margem(self.lucro_bruto, self.faturamento)
+        return _margem(self.lucro_bruto, self.receita_liquida)
 
     @property
     def margem_liquida(self):
-        return _margem(self.lucro_liquido, self.faturamento)
+        return _margem(self.lucro_liquido, self.receita_liquida)
 
     @property
     def custo_pecas_os(self):
@@ -110,12 +127,13 @@ class LucroDoMes:
 
     def composicao(self):
         partes = [
-            ('Peças', self.custo_pecas, '#dc3545', False),
+            ('Peças', self.custo_pecas_liquido, '#dc3545', False),
+            ('Devoluções a clientes', self.devolucoes, '#0dcaf0', True),
             ('Taxas de cartão', self.taxas, '#fd7e14', True),
             ('Despesas da oficina', self.despesas, '#6f42c1', False),
             ('Lucro líquido', max(self.lucro_liquido, ZERO), '#198754', False),
         ]
-        base = max(self.faturamento, self.custo_pecas + self.taxas + self.despesas)
+        base = sum((valor for _, valor, _, _ in partes if valor > 0), ZERO)
         if base <= 0:
             return []
         return [
@@ -140,6 +158,7 @@ class LucroDoMes:
 
 
 def calcular_lucro_do_mes(mes, ano):
+    from devolucoes.models import DevolucaoFornecedor, DevolucaoPeca
     from financeiro.models import Lancamento
     from ordens_servico.models import ItemOSPeca, OrdemServico
     from vendas.models import ItemVenda
@@ -156,7 +175,9 @@ def calcular_lucro_do_mes(mes, ano):
     )
     ids_os = {receita.ordem_servico_id for receita in receitas_os}
     itens_por_os = defaultdict(list)
-    for item in ItemOSPeca.objects.filter(ordem_servico_id__in=ids_os).select_related('produto'):
+    for item in ItemOSPeca.objects.filter(
+        ordem_servico_id__in=ids_os,
+    ).select_related('produto').prefetch_related('devolucoes'):
         itens_por_os[item.ordem_servico_id].append(item)
 
     for receita in receitas_os:
@@ -193,7 +214,9 @@ def calcular_lucro_do_mes(mes, ano):
     resultado.custo_pecas += resultado.custo_balcao
     resultado.taxas += resultado.taxas_balcao
 
-    sem_os = pagos_no_mes.filter(tipo='receita', ordem_servico__isnull=True, venda_balcao__isnull=True)
+    sem_os = pagos_no_mes.filter(tipo='receita', ordem_servico__isnull=True, venda_balcao__isnull=True).exclude(
+        categoria=CATEGORIA_RESSARCIMENTO
+    )
     totais_sem_os = sem_os.aggregate(valor=Sum('valor'), taxa=Sum('valor_taxa'))
     resultado.receita_sem_os = totais_sem_os['valor'] or ZERO
     resultado.taxas += totais_sem_os['taxa'] or ZERO
@@ -203,15 +226,26 @@ def calcular_lucro_do_mes(mes, ano):
     resultado.compras_de_pecas = (
         despesas.filter(categoria=CATEGORIA_COMPRA_DE_PECAS).aggregate(t=Sum('valor'))['t'] or ZERO
     )
+    resultado.devolucoes = (
+        despesas.filter(categoria=CATEGORIA_DEVOLUCAO).aggregate(t=Sum('valor'))['t'] or ZERO
+    )
+    resultado.custo_devolvido = DevolucaoPeca.custo_recuperado(
+        DevolucaoPeca.objects.filter(data__month=mes, data__year=ano)
+    )
+    resultado.resultado_fornecedor = DevolucaoFornecedor.total_recuperado(
+        DevolucaoFornecedor.objects.filter(data_desfecho__month=mes, data_desfecho__year=ano)
+    )
     nomes = dict(Lancamento.CATEGORIA_CHOICES)
     resultado.despesas_por_categoria = [
         {'categoria': nomes.get(linha['categoria'], linha['categoria']), 'total': linha['total']}
-        for linha in despesas.exclude(categoria=CATEGORIA_COMPRA_DE_PECAS)
+        for linha in despesas.exclude(categoria__in=(CATEGORIA_COMPRA_DE_PECAS, CATEGORIA_DEVOLUCAO))
         .values('categoria').annotate(total=Sum('valor')).order_by('-total')
     ]
 
     receita_paga = Lancamento.objects.filter(ordem_servico_id=OuterRef('pk'), tipo='receita', status='pago')
-    a_receber = OrdemServico.objects.filter(status__in=STATUS_OS_A_RECEBER).exclude(Exists(receita_paga))
+    a_receber = OrdemServico.objects.filter(status__in=STATUS_OS_A_RECEBER).exclude(
+        Exists(receita_paga)
+    ).exclude(abatimento_devolucoes__gt=0, total__lte=0)
     totais_a_receber = a_receber.aggregate(total=Sum('total'))
     resultado.qtd_a_receber = a_receber.count()
     resultado.valor_a_receber = totais_a_receber['total'] or ZERO

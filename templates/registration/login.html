@@ -55,6 +55,8 @@
     .link-senha { display: inline-block; margin-top: .9rem; font-size: .82rem; color: #6c757d; text-decoration: none; }
     .link-senha:hover { color: #1a1a2e; text-decoration: underline; }
 
+    .link-privacidade { display: block; text-align: center; margin-bottom: .8rem; font-size: .75rem; color: rgba(255,255,255,.6); text-decoration: none; }
+    .link-privacidade:hover, .link-privacidade:focus-visible { color: #fff; text-decoration: underline; }
     .assinatura { display: flex; align-items: center; gap: .55rem; font-size: .72rem; color: rgba(255,255,255,.4); text-decoration: none; transition: color .15s ease; }
     .assinatura img { height: 20px; width: auto; display: block; opacity: .75; transition: opacity .15s ease; }
     .assinatura:hover, .assinatura:focus-visible { color: rgba(255,255,255,.7); }
@@ -103,6 +105,7 @@
 </main>
 
 <footer>
+  <a href="{% url 'privacidade' %}" class="link-privacidade">Aviso de privacidade</a>
   <a href="https://lopsystem.com.br" target="_blank" rel="noopener" class="assinatura">
     Desenvolvido por
     <img src="{% static 'lopsystem-negativo.svg' %}" alt="LopSystem" width="122" height="20">

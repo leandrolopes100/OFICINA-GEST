@@ -31,6 +31,8 @@ class Lancamento(models.Model):
         ('servico', 'Serviço'),
         ('venda_peca', 'Venda de Peça'),
         ('fornecedor', 'Fornecedor / Compra'),
+        ('devolucao', 'Devolução ao Cliente'),
+        ('ressarcimento', 'Ressarcimento de Fornecedor'),
         ('salario', 'Salário'),
         ('aluguel', 'Aluguel'),
         ('utilidades', 'Água / Luz / Internet'),

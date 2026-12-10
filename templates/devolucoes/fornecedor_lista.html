@@ -1,0 +1,202 @@
+{% extends 'base.html' %}
+{% load l10n oficina_tags %}
+{% block title %}Devoluções a fornecedor{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-truck text-primary"></i> Devoluções a fornecedor</h4>
+  <a href="{% url 'estoque:movimentacao_list' %}?tipo=entrada" class="btn btn-primary btn-sm" title="Escolha a compra e clique no caminhão">
+    <i class="bi bi-plus-circle"></i> Escolher compra
+  </a>
+</div>
+
+<div class="card kpi-strip mb-3">
+  <div class="row g-0">
+    <div class="col-6">
+      <a href="?situacao=aguardando" class="kpi-col d-block text-decoration-none" style="--kpi-cor:#fd7e14">
+        <div class="kpi-label"><i class="bi bi-hourglass-split"></i> Aguardando fornecedor</div>
+        <div class="kpi-value">{{ resumo.valor_aguardando|default:0|currency }}</div>
+        <div class="kpi-sub">{{ resumo.qtd_aguardando }} em aberto, pelo custo</div>
+      </a>
+    </div>
+    <div class="col-6">
+      <a href="?situacao=credito" class="kpi-col d-block text-decoration-none" style="--kpi-cor:#198754">
+        <div class="kpi-label"><i class="bi bi-wallet2"></i> Crédito a usar</div>
+        <div class="kpi-value text-success">{{ resumo.valor_credito|default:0|currency }}</div>
+        <div class="kpi-sub">{{ resumo.qtd_credito }} crédito(s) disponível(is)</div>
+      </a>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body pb-0">
+    <form method="get" class="row g-2 mb-3">
+      <div class="col-lg-3 col-md-6">
+        <input type="text" name="q" value="{{ busca }}" class="form-control" placeholder="Buscar por peça, código ou NF..." aria-label="Buscar">
+      </div>
+      <div class="col-lg-2 col-md-6">
+        <select name="situacao" class="form-select" aria-label="Situação">
+          <option value="">Todas as situações</option>
+          {% for val, label in situacao_choices %}
+          <option value="{{ val }}" {% if situacao_atual == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-3 col-md-12">
+        <select name="fornecedor" class="form-select" aria-label="Fornecedor">
+          <option value="">Todos os fornecedores</option>
+          {% for f in fornecedores %}
+          <option value="{{ f.pk|unlocalize }}" {% if fornecedor_filtro == f.pk|stringformat:'d' %}selected{% endif %}>{{ f.nome }}{% if not f.ativo %} (inativo){% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-2 col-6">
+        <div class="input-group"><span class="input-group-text">De</span><input type="date" name="de" value="{{ data_de }}" class="form-control" title="Enviadas a partir de"></div>
+      </div>
+      <div class="col-lg-2 col-6">
+        <div class="input-group"><span class="input-group-text">Até</span><input type="date" name="ate" value="{{ data_ate }}" class="form-control" title="Enviadas até"></div>
+      </div>
+      <div class="col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search"></i> Filtrar</button>
+        <a href="{% url 'devolucoes:fornecedor_lista' %}" class="btn btn-outline-secondary">Limpar</a>
+      </div>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead class="table-light">
+        <tr><th>Envio</th><th>Peça</th><th>Fornecedor</th><th>Qtd</th><th>Custo</th><th>NF</th><th>Situação</th><th>Observação</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for d in devolucoes %}
+        <tr>
+          <td><small>{{ d.data|date:"d/m/Y" }}</small></td>
+          <td>
+            <a href="{% url 'estoque:detail' d.produto_id %}" class="text-decoration-none">{{ d.produto.nome }}</a>
+            {% if d.em_garantia %}<div class="small text-muted">Garantia — {{ d.devolucao_cliente.item.documento }}</div>{% endif %}
+          </td>
+          <td><small>{{ d.fornecedor }}</small></td>
+          <td>{{ d.quantidade|floatformat:"-3" }}</td>
+          <td class="text-nowrap">{{ d.custo_total|currency }}</td>
+          <td><small>{{ d.nota_fiscal|default:"—" }}</small></td>
+          <td>
+            <span class="badge {% if d.situacao == 'aguardando' %}text-bg-warning{% elif d.situacao == 'recusada' %}text-bg-secondary{% else %}text-bg-success{% endif %}">{{ d.get_situacao_display }}</span>
+            {% if d.valor_ressarcido %}<div class="small">{{ d.valor_ressarcido|currency }}{% if d.credito_usado_em %} · usado em {{ d.credito_usado_em|date:"d/m/Y" }}{% endif %}</div>{% endif %}
+            {% if d.situacao == 'recusada' %}<div class="small text-muted">{% if d.retorno %}voltou ao estoque{% else %}peça perdida{% endif %}</div>{% endif %}
+          </td>
+          <td class="small text-muted">
+            {{ d.motivo }}{% if d.usuario %} ({{ d.usuario.get_full_name|default:d.usuario.username }}){% endif %}
+            {% if d.data_desfecho %}<div>{{ d.data_desfecho|date:"d/m/Y" }}: {{ d.observacao_desfecho }}{% if d.resolvida_por %} ({{ d.resolvida_por.get_full_name|default:d.resolvida_por.username }}){% endif %}</div>{% endif %}
+          </td>
+          <td class="text-end text-nowrap">
+            {% if d.situacao == 'aguardando' %}
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalResolver"
+                    data-url="{% url 'devolucoes:fornecedor_resolver' d.pk %}" data-descricao="{{ d }}"
+                    data-custo="{{ d.custo_total|unlocalize }}" data-garantia="{{ d.em_garantia|yesno:'1,' }}">Resolver</button>
+            {% elif d.credito_disponivel %}
+            <form method="post" action="{% url 'devolucoes:fornecedor_usar_credito' d.pk %}" onsubmit="return confirm('Marcar este crédito como usado?');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-outline-success">Marcar usado</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="text-center text-muted py-4">Nenhuma devolução a fornecedor encontrada.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include 'includes/_paginacao.html' with rotulo='devoluções' classe='card-footer' %}
+</div>
+
+<div class="modal fade" id="modalResolver" tabindex="-1" aria-labelledby="modalResolverTitulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" id="formResolver">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalResolverTitulo">Resposta do fornecedor</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+        </div>
+        <div class="modal-body">
+          <p class="fw-semibold" id="resolverDescricao"></p>
+          <div class="mb-3">
+            <label class="form-label" for="resolverDesfecho">Como foi resolvido <span class="text-danger">*</span></label>
+            <select name="desfecho" id="resolverDesfecho" class="form-select" required>
+              <option value="">— Selecione —</option>
+              {% for val, label in desfecho_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+            </select>
+            <div class="form-text" id="resolverAjuda"></div>
+          </div>
+          <div class="mb-3" id="blocoValor">
+            <label class="form-label" for="resolverValor">Valor ressarcido (R$) <span class="text-danger">*</span></label>
+            <input type="number" name="valor" id="resolverValor" class="form-control" step="0.01" min="0.01">
+          </div>
+          <div class="mb-3" id="blocoForma">
+            <label class="form-label" for="resolverForma">Forma do recebimento <span class="text-danger">*</span></label>
+            <select name="forma_pagamento" id="resolverForma" class="form-select">
+              <option value="">— Selecione —</option>
+              {% for forma in formas_pagamento %}<option value="{{ forma.pk|unlocalize }}">{{ forma.nome }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="form-check mb-3" id="blocoEstoque">
+            <input type="checkbox" name="voltou_ao_estoque" id="resolverEstoque" class="form-check-input">
+            <label class="form-check-label" for="resolverEstoque">A peça voltou e pode ser vendida (volta ao estoque)</label>
+          </div>
+          <label class="form-label" for="resolverObservacao">Observação <span class="text-danger">*</span></label>
+          <textarea name="observacao" id="resolverObservacao" class="form-control" rows="2" maxlength="500" required></textarea>
+          <small class="text-muted">Esta ação não pode ser desfeita.</small>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Voltar</button>
+          <button type="submit" class="btn btn-primary">Confirmar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var ajuda = {
+    dinheiro: 'O valor entra no Financeiro como recebido hoje.',
+    credito: 'O crédito fica disponível nesta tela até você marcar como usado.',
+    troca: 'A mesma quantidade entra no estoque.',
+    recusada: 'Use também para cancelar um envio registrado por engano.'
+  };
+  var desfecho = document.getElementById('resolverDesfecho');
+  var valor = document.getElementById('resolverValor');
+  var forma = document.getElementById('resolverForma');
+  var estoque = document.getElementById('resolverEstoque');
+  var garantia = false;
+
+  function mostrar(id, campo, visivel, obrigatorio) {
+    document.getElementById(id).classList.toggle('d-none', !visivel);
+    campo.disabled = !visivel;
+    campo.required = visivel && obrigatorio;
+  }
+  function atualizar() {
+    var d = desfecho.value;
+    mostrar('blocoValor', valor, d === 'dinheiro' || d === 'credito', true);
+    mostrar('blocoForma', forma, d === 'dinheiro', true);
+    mostrar('blocoEstoque', estoque, d === 'recusada' && !garantia, false);
+    document.getElementById('resolverAjuda').textContent = ajuda[d] || '';
+  }
+  document.getElementById('modalResolver').addEventListener('show.bs.modal', function (evento) {
+    var dados = evento.relatedTarget.dataset;
+    var formulario = document.getElementById('formResolver');
+    formulario.reset();
+    formulario.action = dados.url;
+    document.getElementById('resolverDescricao').textContent = dados.descricao;
+    garantia = dados.garantia === '1';
+    valor.value = dados.custo;
+    atualizar();
+  });
+  desfecho.addEventListener('change', atualizar);
+}());
+</script>
+{% endblock %}

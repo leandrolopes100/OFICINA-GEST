@@ -8,15 +8,19 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, Tabl
 from reportlab.lib.enums import TA_RIGHT
 from django.conf import settings
 from django.contrib.staticfiles import finders
+from django.utils import timezone
 
-from core.pdf import desenhar_rodape, texto_seguro
+from core.pdf import desenhar_rodape, formatar_quantidade, metadados, texto_seguro
+from core.templatetags.oficina_tags import currency
+from core.whatsapp import mascarar_telefone
 
 
-def gerar_pdf_orcamento(orcamento):
+def gerar_pdf_orcamento(orcamento, mostrar_telefone=True, url_privacidade=''):
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4,
                             rightMargin=2*cm, leftMargin=2*cm,
-                            topMargin=2*cm, bottomMargin=2*cm)
+                            topMargin=2*cm, bottomMargin=2*cm,
+                            **metadados(f'Orçamento {orcamento.numero}'))
     styles = getSampleStyleSheet()
     story = []
 
@@ -42,10 +46,11 @@ def gerar_pdf_orcamento(orcamento):
     story.append(Spacer(1, 0.4*cm))
 
     # Cliente/Veículo info
+    telefone = orcamento.cliente.telefone
     info_data = [
-        ['Cliente:', orcamento.cliente.nome, 'Telefone:', orcamento.cliente.telefone],
+        ['Cliente:', orcamento.cliente.nome, 'Telefone:', telefone if mostrar_telefone else mascarar_telefone(telefone)],
         ['Veículo:', str(orcamento.veiculo.modelo), 'Placa:', orcamento.veiculo.placa],
-        ['Data:', orcamento.data_criacao.strftime('%d/%m/%Y'), 'Validade:', orcamento.data_validade.strftime('%d/%m/%Y')],
+        ['Data:', timezone.localtime(orcamento.data_criacao).strftime('%d/%m/%Y'), 'Validade:', orcamento.data_validade.strftime('%d/%m/%Y')],
         ['KM:', str(orcamento.km_entrada), 'Status:', orcamento.get_status_display()],
     ]
     info_table = Table(info_data, colWidths=[3*cm, 7*cm, 3*cm, 4*cm])
@@ -66,9 +71,9 @@ def gerar_pdf_orcamento(orcamento):
     for item in orcamento.itens_servico.all():
         svc_data.append([
             item.descricao,
-            str(item.quantidade),
-            f'R$ {item.preco_unitario:,.2f}',
-            f'R$ {item.total:,.2f}',
+            formatar_quantidade(item.quantidade),
+            currency(item.preco_unitario),
+            currency(item.total),
         ])
     if len(svc_data) > 1:
         t = Table(svc_data, colWidths=[10*cm, 2*cm, 3*cm, 3*cm])
@@ -90,9 +95,9 @@ def gerar_pdf_orcamento(orcamento):
     for item in orcamento.itens_peca.all():
         peca_data.append([
             item.descricao,
-            str(item.quantidade),
-            f'R$ {item.preco_unitario:,.2f}',
-            f'R$ {item.total:,.2f}',
+            formatar_quantidade(item.quantidade),
+            currency(item.preco_unitario),
+            currency(item.total),
         ])
     if len(peca_data) > 1:
         t = Table(peca_data, colWidths=[10*cm, 2*cm, 3*cm, 3*cm])
@@ -110,14 +115,14 @@ def gerar_pdf_orcamento(orcamento):
 
     # Totais
     totais_data = [
-        ['Subtotal Serviços:', f'R$ {orcamento.subtotal_servicos:,.2f}'],
-        ['Subtotal Peças:', f'R$ {orcamento.subtotal_pecas:,.2f}'],
+        ['Subtotal Serviços:', currency(orcamento.subtotal_servicos)],
+        ['Subtotal Peças:', currency(orcamento.subtotal_pecas)],
     ]
     if orcamento.desconto_valor:
-        totais_data.append(['Desconto:', f'- R$ {orcamento.desconto_valor:,.2f}'])
+        totais_data.append(['Desconto:', f'- {currency(orcamento.desconto_valor)}'])
     if orcamento.taxa_valor:
-        totais_data.append(['Taxa/Acréscimo:', f'R$ {orcamento.taxa_valor:,.2f}'])
-    totais_data.append(['TOTAL:', f'R$ {orcamento.total:,.2f}'])
+        totais_data.append(['Taxa/Acréscimo:', currency(orcamento.taxa_valor)])
+    totais_data.append(['TOTAL:', currency(orcamento.total)])
 
     t = Table(totais_data, colWidths=[13*cm, 4*cm])
     t.setStyle(TableStyle([
@@ -140,5 +145,6 @@ def gerar_pdf_orcamento(orcamento):
     story.append(HRFlowable(width='100%'))
     story.append(Paragraph('Assinatura do Cliente: _______________________________   Data: ___/___/______', small))
 
+    doc.url_privacidade = url_privacidade
     doc.build(story, onFirstPage=desenhar_rodape, onLaterPages=desenhar_rodape)
     return buffer.getvalue()

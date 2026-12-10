@@ -12,13 +12,9 @@ from reportlab.platypus import (
     HRFlowable, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
-from core.pdf import desenhar_rodape, texto_seguro
+from core.pdf import desenhar_rodape, formatar_quantidade, metadados, texto_seguro
 from core.templatetags.oficina_tags import currency
 from ordens_servico.models import OrdemServico
-
-
-def _quantidade(valor):
-    return f'{valor.normalize():f}'.replace('.', ',')
 
 
 def _cabecalho(veiculo, styles):
@@ -62,12 +58,12 @@ def _tabela_itens(ordem, mostrar_valores, celula):
 
     if mostrar_valores:
         dados = [['Tipo', 'Descrição', 'Qtd', 'Total']]
-        dados += [[tipo, celula(item.descricao), _quantidade(item.quantidade), currency(item.total)]
+        dados += [[tipo, celula(item.descricao), formatar_quantidade(item.quantidade), currency(item.total)]
                   for tipo, item in itens]
         larguras = [2*cm, 10*cm, 2*cm, 3*cm]
     else:
         dados = [['Tipo', 'Descrição', 'Qtd']]
-        dados += [[tipo, celula(item.descricao), _quantidade(item.quantidade)] for tipo, item in itens]
+        dados += [[tipo, celula(item.descricao), formatar_quantidade(item.quantidade)] for tipo, item in itens]
         larguras = [2*cm, 13*cm, 2*cm]
 
     tabela = Table(dados, colWidths=larguras)
@@ -83,7 +79,7 @@ def _tabela_itens(ordem, mostrar_valores, celula):
     return tabela
 
 
-def gerar_pdf_historico_veiculo(veiculo):
+def gerar_pdf_historico_veiculo(veiculo, url_privacidade=''):
     historico = OrdemServico.historico_do_veiculo(veiculo)
     ordens = [ordem for ordem in historico.ordens if ordem.status != 'cancelada']
     total_dono_atual = sum(
@@ -95,7 +91,7 @@ def gerar_pdf_historico_veiculo(veiculo):
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=2*cm, leftMargin=2*cm,
                             topMargin=2*cm, bottomMargin=2*cm,
-                            title=f'Histórico do veículo {veiculo.placa}')
+                            **metadados(f'Histórico do veículo {veiculo.placa}'))
     styles = getSampleStyleSheet()
     pequeno = ParagraphStyle('pequeno', parent=styles['Normal'], fontSize=8.5, leading=11)
     titulo_os = ParagraphStyle('titulo_os', parent=styles['Normal'], fontSize=10.5,
@@ -154,5 +150,6 @@ def gerar_pdf_historico_veiculo(veiculo):
                   Spacer(1, 0.3*cm)]
         story.append(KeepTogether(bloco))
 
+    doc.url_privacidade = url_privacidade
     doc.build(story, onFirstPage=desenhar_rodape, onLaterPages=desenhar_rodape)
     return buffer.getvalue()

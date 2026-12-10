@@ -64,7 +64,10 @@ class VeiculoHistoricoPdfView(LoginRequiredMixin, View):
     def get(self, request, pk):
         from .pdf import gerar_pdf_historico_veiculo
         veiculo = get_object_or_404(Veiculo.objects.select_related('cliente', 'marca', 'modelo'), pk=pk)
-        resposta = HttpResponse(gerar_pdf_historico_veiculo(veiculo), content_type='application/pdf')
+        resposta = HttpResponse(
+            gerar_pdf_historico_veiculo(veiculo, url_privacidade=request.build_absolute_uri(reverse('privacidade'))),
+            content_type='application/pdf',
+        )
         resposta['Content-Disposition'] = f'inline; filename="historico-{veiculo.placa}.pdf"'
         return resposta
 

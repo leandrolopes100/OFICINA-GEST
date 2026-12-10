@@ -53,7 +53,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             tipo='receita', status='pago',
             data_pagamento__month=mes_atual,
             data_pagamento__year=ano_atual,
-        ).aggregate(t=Sum('valor'))['t'] or Decimal('0')
+        ).exclude(categoria='ressarcimento').aggregate(t=Sum('valor'))['t'] or Decimal('0')
         if self.request.user.role == 'admin':
             from .lucro import calcular_lucro_do_mes
             ctx['lucro_mes'] = calcular_lucro_do_mes(mes_atual, ano_atual)

@@ -7,8 +7,10 @@ from django.views.generic import DetailView, ListView, TemplateView
 
 from core.mixins import RoleRequiredMixin
 from core.utils import periodo_do_request
+from devolucoes.itens import PERFIS_QUE_DEVOLVEM
+from devolucoes.models import DevolucaoPeca
 from estoque.models import Produto
-from financeiro.models import Lancamento
+from financeiro.models import FormaPagamento, Lancamento
 
 from .forms import ItemVendaFormSet, VendaBalcaoForm
 from .models import ItemVenda, VendaBalcao, VendaInvalida
@@ -121,7 +123,9 @@ class VendaDetailView(RoleRequiredMixin, DetailView):
     def get_queryset(self):
         return VendaBalcao.objects.select_related(
             'cliente', 'forma_pagamento', 'vendedor', 'cancelado_por',
-        ).prefetch_related(Prefetch('itens', queryset=ItemVenda.objects.select_related('produto')))
+        ).prefetch_related(
+            Prefetch('itens', queryset=ItemVenda.objects.select_related('produto').prefetch_related('devolucoes')),
+        )
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -129,6 +133,13 @@ class VendaDetailView(RoleRequiredMixin, DetailView):
         ctx['lancamento'] = Lancamento.objects.filter(venda_balcao=venda, tipo='receita').first()
         ctx['historico_list'] = venda.historico.select_related('usuario')[:15]
         ctx['itens_abaixo_do_custo'] = [item for item in venda.itens.all() if item.abaixo_do_custo]
+        ctx['pode_enviar_ao_fornecedor'] = self.request.user.role in PERFIS_QUE_DEVOLVEM
+        ctx['devolucoes'] = DevolucaoPeca.do_documento(venda).select_related(
+            'item_os', 'item_venda', 'lancamento__forma_pagamento', 'usuario',
+        ).prefetch_related('envios_fornecedor')
+        ctx['ja_pago'] = True
+        ctx['pode_devolver'] = venda.aceita_devolucao and self.request.user.role in PERFIS_QUE_DEVOLVEM
+        ctx['formas_pagamento'] = FormaPagamento.objects.filter(ativo=True)
         if self.request.user.role == 'admin':
             ctx['resultado'] = venda.resultado()
         return ctx

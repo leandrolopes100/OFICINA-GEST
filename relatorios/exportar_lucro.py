@@ -77,7 +77,16 @@ def _aba_resumo(livro, lucro, contexto):
         ('Vendas balcão', lucro.receita_balcao, None, {}),
         ('Receitas sem OS', lucro.receita_sem_os, None, {}),
         ('Faturamento', lucro.faturamento, None, {'fonte': FONTE_NEGRITO, 'preenchimento': PREENCHIMENTO_SUBTOTAL}),
+        *([('(−) Devoluções a clientes', -lucro.devolucoes, None, {})] if lucro.devolucoes else []),
         ('(−) Custo das peças', -lucro.custo_pecas, None, {}),
+        *(
+            [('(+) Custo das peças que voltaram ao estoque', lucro.custo_devolvido, None, {})]
+            if lucro.custo_devolvido else []
+        ),
+        *(
+            [('(±) Garantias e devoluções a fornecedor', lucro.resultado_fornecedor, None, {})]
+            if lucro.resultado_fornecedor else []
+        ),
         ('(−) Taxas de cartão', -lucro.taxas, None, {}),
         ('Lucro bruto', lucro.lucro_bruto, lucro.margem_bruta,
          {'fonte': FONTE_NEGRITO, 'preenchimento': PREENCHIMENTO_SUBTOTAL}),

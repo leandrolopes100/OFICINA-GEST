@@ -43,7 +43,7 @@
       {% if inativos %}<input type="hidden" name="inativos" value="1">{% endif %}
       <div class="col-md-6">
         <input type="text" name="q" value="{{ q }}" class="form-control"
-               placeholder="Buscar por nome, CPF/CNPJ, telefone...">
+               placeholder="{% if user.ve_dados_pessoais %}Buscar por nome, CPF/CNPJ, telefone...{% else %}Buscar por nome...{% endif %}">
       </div>
       <div class="col-auto">
         <button type="submit" class="btn btn-outline-primary">
@@ -61,9 +61,11 @@
         <thead class="table-light">
           <tr>
             <th>Nome</th>
+            {% if user.ve_dados_pessoais %}
             <th>CPF/CNPJ</th>
             <th>Telefone</th>
             <th>Cidade</th>
+            {% endif %}
             <th>Veículos</th>
             <th>Ações</th>
           </tr>
@@ -75,9 +77,11 @@
               <a href="{% url 'clientes:detail' cliente.pk %}"
                  class="fw-semibold text-decoration-none">{{ cliente.nome }}</a>
             </td>
+            {% if user.ve_dados_pessoais %}
             <td>{{ cliente.cpf_cnpj }}</td>
             <td>{{ cliente.telefone }}</td>
             <td>{{ cliente.cidade }}{% if cliente.estado %}/{{ cliente.estado }}{% endif %}</td>
+            {% endif %}
             <td><span class="badge bg-secondary">{{ cliente.num_veiculos }}</span></td>
             <td>
               {% if inativos %}
@@ -97,8 +101,10 @@
               {% else %}
                 <a href="{% url 'clientes:detail' cliente.pk %}"
                    class="btn btn-sm btn-outline-info" title="Ver"><i class="bi bi-eye"></i></a>
+                {% if user.ve_dados_pessoais %}
                 <a href="{% url 'clientes:update' cliente.pk %}"
                    class="btn btn-sm btn-outline-warning" title="Editar"><i class="bi bi-pencil"></i></a>
+                {% endif %}
                 <button type="button"
                         class="btn btn-sm btn-outline-danger"
                         data-bs-toggle="modal"

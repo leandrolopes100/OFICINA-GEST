@@ -361,6 +361,7 @@
     <div class="info-box">
       <div class="info-box-title">Cliente</div>
       <div class="info-row"><span class="info-label">Nome:</span><span class="info-value">{{ os.cliente.nome }}</span></div>
+      {% if user.ve_dados_pessoais %}
       <div class="info-row"><span class="info-label">CPF/CNPJ:</span><span class="info-value">{{ os.cliente.cpf_cnpj|cpf_cnpj }}</span></div>
       <div class="info-row"><span class="info-label">Telefone:</span><span class="info-value">{{ os.cliente.telefone }}{% if os.cliente.celular %} · {{ os.cliente.celular }}{% endif %}</span></div>
       {% if os.cliente.email %}
@@ -368,6 +369,7 @@
       {% endif %}
       {% if os.cliente.endereco_completo %}
       <div class="info-row"><span class="info-label">Endereço:</span><span class="info-value">{{ os.cliente.endereco_completo }}</span></div>
+      {% endif %}
       {% endif %}
     </div>
     <div class="info-box" style="border-right:none">
@@ -507,6 +509,12 @@
         <td style="color:#dc3545">− {{ os.desconto_valor|currency }}</td>
       </tr>
       {% endif %}
+      {% if os.abatimento_devolucoes %}
+      <tr>
+        <td style="color:#dc3545">Peças devolvidas</td>
+        <td style="color:#dc3545">− {{ os.abatimento_devolucoes|currency }}</td>
+      </tr>
+      {% endif %}
       <tr class="total-row">
         <td>TOTAL</td>
         <td>{{ os.total|currency }}</td>
@@ -554,7 +562,7 @@
 
   {# ── 12. Rodapé ── #}
   <div class="print-footer">
-    <span>Oficina Gest - Sistema de Gestão · <a href="https://lopsystem.com.br" target="_blank" rel="noopener" style="color:inherit">lopsystem.com.br</a></span>
+    <span>Oficina Gest - Sistema de Gestão · <a href="https://lopsystem.com.br" target="_blank" rel="noopener" style="color:inherit">lopsystem.com.br</a><br>Aviso de privacidade: <a href="{% url 'privacidade' %}" target="_blank" rel="noopener" style="color:inherit">{{ request.get_host }}{% url 'privacidade' %}</a></span>
     <span>OS-{{ os.numero }} · Emitido em: {{ os.data_abertura|date:"d/m/Y" }}</span>
   </div>
 

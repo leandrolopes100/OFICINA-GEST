@@ -13,7 +13,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import ListView, DetailView, CreateView, UpdateView
-from django.db.models import Case, Exists, IntegerField, OuterRef, Q, Value, When
+from django.db.models import (
+    BooleanField, Case, Exists, ExpressionWrapper, IntegerField, OuterRef, Q, Value, When,
+)
 from core.utils import calcular_taxa, periodo_do_request, registrar_historico
 
 from core.whatsapp import formatar_telefone_exibicao, motivo_sem_whatsapp
@@ -80,12 +82,15 @@ class OrdemServicoListView(LoginRequiredMixin, ListView):
         qs = OrdemServico.objects.select_related(
             'cliente', 'veiculo', 'mecanico'
         ).annotate(
-            tem_pagamento=Exists(
-                Lancamento.objects.filter(
-                    ordem_servico_id=OuterRef('pk'),
-                    tipo='receita',
-                    status='pago',
-                )
+            tem_pagamento=ExpressionWrapper(
+                Exists(
+                    Lancamento.objects.filter(
+                        ordem_servico_id=OuterRef('pk'),
+                        tipo='receita',
+                        status='pago',
+                    )
+                ) | Q(abatimento_devolucoes__gt=0, total__lte=0),
+                output_field=BooleanField(),
             )
         ).annotate(
             prioridade=Case(
@@ -140,7 +145,7 @@ class OrdemServicoListView(LoginRequiredMixin, ListView):
         ctx['statuses_requer_pagamento'] = _STATUS_REQUER_PAGAMENTO
         for ordem in ctx['ordens']:
             ordem.motivo_bloqueio_pdf = (
-                motivo_bloqueio_envio(ordem, PDF) or motivo_sem_whatsapp(ordem.cliente)
+                motivo_bloqueio_envio(ordem, PDF) or motivo_sem_whatsapp(ordem.cliente, self.request.user)
             )
 
         ctx['total_atrasadas'] = OrdemServico.objects.filter(
@@ -155,7 +160,7 @@ class OrdemServicoListView(LoginRequiredMixin, ListView):
             pk__in=Lancamento.objects.filter(
                 tipo='receita', status='pago'
             ).values('ordem_servico_id')
-        ).count()
+        ).exclude(abatimento_devolucoes__gt=0, total__lte=0).count()
 
         return ctx
 
@@ -168,9 +173,11 @@ class OrdemServicoDetailView(LoginRequiredMixin, DetailView):
     def get_queryset(self):
         return OrdemServico.objects.select_related(
             'cliente', 'veiculo', 'mecanico', 'orcamento', 'criado_por'
-        ).prefetch_related('itens_servico__tipo_servico', 'itens_peca__produto')
+        ).prefetch_related('itens_servico__tipo_servico', 'itens_peca__produto', 'itens_peca__devolucoes')
 
     def get_context_data(self, **kwargs):
+        from devolucoes.itens import PERFIS_QUE_DEVOLVEM
+        from devolucoes.models import DevolucaoPeca
         from orcamentos.models import TipoServico
         from estoque.models import Produto
 
@@ -214,9 +221,14 @@ class OrdemServicoDetailView(LoginRequiredMixin, DetailView):
             ctx['pagamento_pago']   = None
             ctx['ja_pago']          = False
 
+        ctx['pode_enviar_ao_fornecedor'] = self.request.user.role in PERFIS_QUE_DEVOLVEM
+        ctx['devolucoes'] = DevolucaoPeca.do_documento(self.object).select_related(
+            'item_os', 'item_venda', 'lancamento__forma_pagamento', 'usuario',
+        ).prefetch_related('envios_fornecedor')
+        ctx['pode_devolver'] = self.object.aceita_devolucao and self.request.user.role in PERFIS_QUE_DEVOLVEM
         ctx['historico_list'] = self.object.historico.select_related('usuario')[:15]
 
-        sem_whatsapp = motivo_sem_whatsapp(self.object.cliente)
+        sem_whatsapp = motivo_sem_whatsapp(self.object.cliente, self.request.user)
         ctx['motivo_bloqueio_acompanhamento'] = (
             motivo_bloqueio_envio(self.object, ACOMPANHAMENTO) or sem_whatsapp
         )
@@ -483,7 +495,7 @@ class OSEnviarWhatsAppView(LoginRequiredMixin, View):
         if tipo not in TIPOS_MENSAGEM:
             return redirect(url_detalhe)
 
-        motivo = motivo_bloqueio_envio(os, tipo) or motivo_sem_whatsapp(os.cliente)
+        motivo = motivo_bloqueio_envio(os, tipo) or motivo_sem_whatsapp(os.cliente, request.user)
         if motivo:
             messages.error(request, f'Não foi possível enviar pelo WhatsApp. {motivo}')
             return redirect(url_detalhe)
@@ -529,7 +541,11 @@ class OSPdfView(LoginRequiredMixin, View):
     def get(self, request, pk):
         from .pdf import gerar_pdf_os
         os_obj    = get_object_or_404(OrdemServico, pk=pk)
-        pdf_bytes = gerar_pdf_os(os_obj)
+        pdf_bytes = gerar_pdf_os(
+            os_obj,
+            mostrar_telefone=request.user.ve_dados_pessoais,
+            url_privacidade=request.build_absolute_uri(reverse('privacidade')),
+        )
         response  = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'inline; filename="OS-{os_obj.numero}.pdf"'
         return response

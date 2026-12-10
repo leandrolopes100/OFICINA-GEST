@@ -1,0 +1,63 @@
+{% extends 'orcamentos/publico/base_publico.html' %}
+{% block title %}Aviso de privacidade — {{ oficina.nome }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .aviso h1 { font-size: 1.3rem; font-weight: 700; margin-bottom: 4px; }
+  .aviso h2 { font-size: 1rem; font-weight: 700; margin: 22px 0 6px; }
+  .aviso p, .aviso li { font-size: .92rem; line-height: 1.6; }
+  .aviso ul { padding-left: 1.1rem; margin-bottom: 0; }
+  .aviso li { margin-bottom: 4px; }
+  .aviso p:last-child { margin-bottom: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<article class="bloco aviso">
+  <h1>Aviso de privacidade</h1>
+  <p class="text-muted small">Atualizado em 10/12/2026</p>
+
+  <p>Este aviso explica como a {{ oficina.nome }} usa os dados pessoais de clientes e de usuários deste sistema, conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018).</p>
+
+  <h2>Quem é responsável pelos dados</h2>
+  <p>
+    {{ oficina.razao_social|default:oficina.nome }}{% if oficina.cnpj %}, CNPJ {{ oficina.cnpj }}{% endif %}{% if oficina.endereco %}, {{ oficina.endereco }}{% endif %}.
+    O sistema é fornecido pela LopSystem, que trata os dados em nome da oficina.
+  </p>
+
+  <h2>Quais dados usamos</h2>
+  <ul>
+    <li><strong>Cadastro:</strong> nome, CPF ou CNPJ, telefone e, quando informados, RG, data de nascimento, e-mail e endereço.</li>
+    <li><strong>Veículo e atendimento:</strong> placa, modelo, quilometragem, orçamentos, serviços, peças e pagamentos.</li>
+    <li><strong>Resposta ao orçamento pelo link:</strong> nome informado, decisão, motivo, data e hora, endereço IP e navegador.</li>
+    <li><strong>Usuários do sistema:</strong> nome, contato, perfil de acesso e registro de ações.</li>
+  </ul>
+
+  <h2>Para que usamos</h2>
+  <ul>
+    <li>Fazer orçamentos, executar os serviços, cobrar e atender garantias (execução de contrato).</li>
+    <li>Cumprir obrigações fiscais e legais.</li>
+    <li>Comprovar a aprovação ou a recusa de um orçamento e nos defender em eventual processo (exercício regular de direitos).</li>
+    <li>Proteger o sistema contra acessos indevidos (legítimo interesse).</li>
+  </ul>
+
+  <h2>Com quem compartilhamos</h2>
+  <p>Com a LopSystem e a empresa que hospeda o sistema, com autoridades quando a lei exigir e com o WhatsApp, quando enviamos mensagens por ele. Estas páginas também carregam arquivos visuais de serviços de internet, que recebem o endereço IP de quem acessa. Alguns desses serviços podem tratar dados fora do Brasil.</p>
+
+  <h2>Por quanto tempo guardamos</h2>
+  <p>Pelo tempo necessário para prestar o serviço, atender garantias e cumprir os prazos legais, inclusive fiscais e de defesa em processos.</p>
+
+  <h2>Cookies</h2>
+  <p>Usamos apenas cookies necessários ao funcionamento e à segurança do sistema. Não usamos cookies de publicidade.</p>
+
+  <h2>Seus direitos</h2>
+  <p>Você pode pedir a confirmação do uso dos seus dados, o acesso a eles, a correção, a portabilidade e, quando a lei permitir, a anonimização ou a exclusão. Alguns registros precisam ser mantidos por obrigação legal. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+
+  <h2>Como falar conosco</h2>
+  <p>
+    {% if oficina.email_privacidade %}E-mail: <a href="mailto:{{ oficina.email_privacidade }}">{{ oficina.email_privacidade }}</a>{% if whatsapp_exibicao %}<br>{% endif %}{% endif %}
+    {% if whatsapp_exibicao %}WhatsApp: <a href="https://wa.me/{{ oficina.whatsapp }}" rel="noopener">{{ whatsapp_exibicao }}</a>{% endif %}
+    {% if not oficina.email_privacidade and not whatsapp_exibicao %}Procure a recepção da oficina.{% endif %}
+  </p>
+</article>
+{% endblock %}

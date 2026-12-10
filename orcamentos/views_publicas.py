@@ -129,6 +129,12 @@ class OrcamentoPublicoPdfView(View):
         orcamento = _obter_orcamento(token)
         if not orcamento.link_visivel_ao_cliente:
             raise Http404
-        resposta = HttpResponse(gerar_pdf_orcamento(orcamento), content_type='application/pdf')
+        resposta = HttpResponse(
+            gerar_pdf_orcamento(
+                orcamento, mostrar_telefone=False,
+                url_privacidade=request.build_absolute_uri(reverse('privacidade')),
+            ),
+            content_type='application/pdf',
+        )
         resposta['Content-Disposition'] = f'inline; filename="orcamento-{orcamento.numero}.pdf"'
         return proteger(resposta)

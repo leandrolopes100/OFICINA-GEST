@@ -1,5 +1,6 @@
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.views import View
 
 from core.publico import excedeu_limite, muitas_requisicoes, proteger
@@ -88,6 +89,12 @@ class AcompanhamentoPublicoPdfView(View):
         if not ordem.link_visivel_ao_cliente:
             raise Http404
         disposicao = 'attachment' if request.GET.get('baixar') else 'inline'
-        resposta = HttpResponse(gerar_pdf_os(ordem, para_cliente=True), content_type='application/pdf')
+        resposta = HttpResponse(
+            gerar_pdf_os(
+                ordem, para_cliente=True, mostrar_telefone=False,
+                url_privacidade=request.build_absolute_uri(reverse('privacidade')),
+            ),
+            content_type='application/pdf',
+        )
         resposta['Content-Disposition'] = f'{disposicao}; filename="OS-{ordem.numero}.pdf"'
         return proteger(resposta)

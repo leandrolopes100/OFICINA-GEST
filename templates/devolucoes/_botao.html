@@ -1,0 +1,10 @@
+{% load l10n %}
+{% if item.quantidade_devolvida %}<span class="badge text-bg-warning">{{ item.quantidade_devolvida|floatformat:"-3" }} devolvida(s)</span>{% endif %}
+{% if pode_devolver and item.quantidade_disponivel > 0 %}
+<button type="button" class="btn btn-sm btn-outline-danger py-0" data-bs-toggle="modal" data-bs-target="#modalDevolver"
+        data-url="{{ url }}" data-descricao="{{ item.descricao }}"
+        data-disponivel="{{ item.quantidade_disponivel|unlocalize }}"
+        data-unitario="{{ item.valor_unitario_liquido|unlocalize }}">
+  <i class="bi bi-arrow-return-left"></i> Devolver
+</button>
+{% endif %}

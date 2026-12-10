@@ -63,6 +63,14 @@
           {% endfor %}
         </select>
       </div>
+      <div class="col-md-3">
+        <select name="fornecedor" class="form-select" aria-label="Fornecedor">
+          <option value="">Todos os fornecedores</option>
+          {% for f in fornecedores %}
+          <option value="{{ f.pk|stringformat:'d' }}" {% if fornecedor_filtro == f.pk %}selected{% endif %}>{{ f.nome }}{% if not f.ativo %} (inativo){% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
       <div class="col-auto d-flex align-items-center gap-2">
         {% if status_filtro == 'ativos' %}
         <div class="form-check">
@@ -74,7 +82,7 @@
         <button type="submit" class="btn btn-outline-primary">
           <i class="bi bi-search"></i> Buscar
         </button>
-        {% if q or request.GET.categoria or request.GET.alerta %}
+        {% if q or request.GET.categoria or fornecedor_filtro or request.GET.alerta %}
         <a href="?status={{ status_filtro }}" class="btn btn-outline-secondary">Limpar</a>
         {% endif %}
       </div>
@@ -85,7 +93,7 @@
       <table class="table table-hover">
         <thead class="table-light">
           <tr>
-            <th>Código</th><th>Nome</th><th>Categoria</th>
+            <th>Código</th><th>Nome</th><th>Categoria</th><th>Fornecedor</th>
             <th>Estoque Atual</th><th>Mínimo</th><th>Preço Venda</th><th>Ações</th>
           </tr>
         </thead>
@@ -106,6 +114,7 @@
               {% endif %}
             </td>
             <td>{{ p.categoria|default:"—" }}</td>
+            <td>{{ p.fornecedor|default:"—" }}</td>
             <td>
               <span class="{% if p.abaixo_minimo and p.ativo %}text-danger fw-bold{% endif %}">
                 {{ p.estoque_atual }} {{ p.get_unidade_display }}
@@ -138,7 +147,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="7" class="text-center text-muted py-4">
+            <td colspan="8" class="text-center text-muted py-4">
               {% if status_filtro == 'inativos' %}
                 Nenhum produto inativo encontrado.
               {% else %}

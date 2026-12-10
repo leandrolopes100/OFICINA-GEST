@@ -1,0 +1,34 @@
+{% load oficina_tags %}
+{% if devolucoes %}
+<div class="card mt-3">
+  <div class="card-header"><i class="bi bi-arrow-return-left"></i> Peças devolvidas</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead class="table-light">
+        <tr><th>Data</th><th>Peça</th><th>Qtd</th><th>Destino</th><th>Motivo</th><th class="text-end">Valor</th></tr>
+      </thead>
+      <tbody>
+        {% for devolucao in devolucoes %}
+        <tr>
+          <td>{{ devolucao.data|date:"d/m/Y H:i" }}</td>
+          <td>{{ devolucao.item.descricao }}</td>
+          <td>{{ devolucao.quantidade|floatformat:"-3" }}</td>
+          <td>
+            {% if devolucao.condicao == 'boa' %}Voltou ao estoque{% else %}Com defeito{% endif %}
+            {% if devolucao.envio_ao_fornecedor %}<div class="small text-muted">Fornecedor: {{ devolucao.envio_ao_fornecedor.get_situacao_display }}</div>{% endif %}
+            {% if pode_enviar_ao_fornecedor and devolucao.pode_ir_ao_fornecedor %}
+            <div><a href="{% url 'devolucoes:fornecedor_garantia' devolucao.pk %}" class="btn btn-sm btn-outline-secondary py-0"><i class="bi bi-truck"></i> Enviar ao fornecedor</a></div>
+            {% endif %}
+          </td>
+          <td class="small text-muted">{{ devolucao.motivo }}{% if devolucao.usuario %}<div>por {{ devolucao.usuario.get_full_name|default:devolucao.usuario.username }}</div>{% endif %}</td>
+          <td class="text-end">
+            {{ devolucao.valor|currency }}
+            <div class="small text-muted">{% if devolucao.antes_do_pagamento %}abatido do total{% elif devolucao.lancamento %}reembolso{% if devolucao.lancamento.forma_pagamento %} via {{ devolucao.lancamento.forma_pagamento }}{% endif %}{% else %}sem reembolso{% endif %}</div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}

@@ -6,15 +6,19 @@ from reportlab.lib.units import cm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable, Image
 from reportlab.lib.enums import TA_RIGHT
 from django.contrib.staticfiles import finders
+from django.utils import timezone
 
-from core.pdf import desenhar_rodape, texto_seguro
+from core.pdf import desenhar_rodape, formatar_quantidade, metadados, texto_seguro
+from core.templatetags.oficina_tags import currency
+from core.whatsapp import mascarar_telefone
 
 
-def gerar_pdf_os(os_obj, para_cliente=False):
+def gerar_pdf_os(os_obj, para_cliente=False, mostrar_telefone=True, url_privacidade=''):
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4,
                             rightMargin=2*cm, leftMargin=2*cm,
-                            topMargin=2*cm, bottomMargin=2*cm)
+                            topMargin=2*cm, bottomMargin=2*cm,
+                            **metadados(f'Ordem de serviço {os_obj.numero}'))
     styles = getSampleStyleSheet()
     story = []
 
@@ -37,10 +41,11 @@ def gerar_pdf_os(os_obj, para_cliente=False):
     story.append(HRFlowable(width='100%', thickness=2, color=colors.HexColor('#1a1a2e'), spaceBefore=6))
     story.append(Spacer(1, 0.4*cm))
 
+    telefone = os_obj.cliente.telefone
     info_data = [
-        ['Cliente:', os_obj.cliente.nome, 'Telefone:', os_obj.cliente.telefone],
+        ['Cliente:', os_obj.cliente.nome, 'Telefone:', telefone if mostrar_telefone else mascarar_telefone(telefone)],
         ['Veículo:', str(os_obj.veiculo.modelo), 'Placa:', os_obj.veiculo.placa],
-        ['Abertura:', os_obj.data_abertura.strftime('%d/%m/%Y %H:%M'), 'Mecânico:', str(os_obj.mecanico) if os_obj.mecanico else '—'],
+        ['Abertura:', timezone.localtime(os_obj.data_abertura).strftime('%d/%m/%Y %H:%M'), 'Mecânico:', str(os_obj.mecanico) if os_obj.mecanico else '—'],
         ['KM Entrada:', str(os_obj.km_entrada), 'Status:', os_obj.get_status_display()],
     ]
     info_table = Table(info_data, colWidths=[3*cm, 7*cm, 3*cm, 4*cm])
@@ -62,7 +67,7 @@ def gerar_pdf_os(os_obj, para_cliente=False):
 
     svc_data = [['Serviço', 'Qtd', 'Valor Unit.', 'Total']]
     for item in os_obj.itens_servico.all():
-        svc_data.append([item.descricao, str(item.quantidade), f'R$ {item.preco_unitario:,.2f}', f'R$ {item.total:,.2f}'])
+        svc_data.append([item.descricao, formatar_quantidade(item.quantidade), currency(item.preco_unitario), currency(item.total)])
     if len(svc_data) > 1:
         t = Table(svc_data, colWidths=[10*cm, 2*cm, 3*cm, 3*cm])
         t.setStyle(TableStyle([
@@ -79,7 +84,7 @@ def gerar_pdf_os(os_obj, para_cliente=False):
 
     peca_data = [['Peça / Material', 'Qtd', 'Valor Unit.', 'Total']]
     for item in os_obj.itens_peca.all():
-        peca_data.append([item.descricao, str(item.quantidade), f'R$ {item.preco_unitario:,.2f}', f'R$ {item.total:,.2f}'])
+        peca_data.append([item.descricao, formatar_quantidade(item.quantidade), currency(item.preco_unitario), currency(item.total)])
     if len(peca_data) > 1:
         t = Table(peca_data, colWidths=[10*cm, 2*cm, 3*cm, 3*cm])
         t.setStyle(TableStyle([
@@ -95,12 +100,14 @@ def gerar_pdf_os(os_obj, para_cliente=False):
         story.append(Spacer(1, 0.3*cm))
 
     totais_data = [
-        ['Subtotal Serviços:', f'R$ {os_obj.subtotal_servicos:,.2f}'],
-        ['Subtotal Peças:', f'R$ {os_obj.subtotal_pecas:,.2f}'],
+        ['Subtotal Serviços:', currency(os_obj.subtotal_servicos)],
+        ['Subtotal Peças:', currency(os_obj.subtotal_pecas)],
     ]
     if os_obj.desconto_valor:
-        totais_data.append(['Desconto:', f'- R$ {os_obj.desconto_valor:,.2f}'])
-    totais_data.append(['TOTAL:', f'R$ {os_obj.total:,.2f}'])
+        totais_data.append(['Desconto:', f'- {currency(os_obj.desconto_valor)}'])
+    if os_obj.abatimento_devolucoes:
+        totais_data.append(['Peças devolvidas:', f'- {currency(os_obj.abatimento_devolucoes)}'])
+    totais_data.append(['TOTAL:', currency(os_obj.total)])
     t = Table(totais_data, colWidths=[13*cm, 4*cm])
     t.setStyle(TableStyle([
         ('FONTSIZE', (0, 0), (-1, -1), 10),
@@ -115,5 +122,6 @@ def gerar_pdf_os(os_obj, para_cliente=False):
     story.append(HRFlowable(width='100%'))
     story.append(Paragraph('Assinatura do Cliente: _______________________________   Data: ___/___/______', small))
 
+    doc.url_privacidade = url_privacidade
     doc.build(story, onFirstPage=desenhar_rodape, onLaterPages=desenhar_rodape)
     return buffer.getvalue()

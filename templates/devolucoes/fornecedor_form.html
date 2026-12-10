@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% load oficina_tags %}
+{% block title %}Devolver ao fornecedor{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-truck text-primary"></i> Devolver ao fornecedor</h4>
+  <a href="{% url 'devolucoes:fornecedor_lista' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Voltar</a>
+</div>
+<div class="card" style="max-width:720px">
+  <div class="card-body">
+    <p class="fw-semibold mb-1">{{ produto.nome }} <span class="text-muted fw-normal">[{{ produto.codigo }}]</span></p>
+    <p class="small text-muted">
+      {% if garantia %}
+      Garantia de {{ garantia.quantidade|floatformat:"-3" }} {{ produto.get_unidade_display }} com defeito, devolvida pelo cliente em {{ garantia.data|date:"d/m/Y" }} ({{ garantia.item.documento }}). O estoque não muda: a peça com defeito não tinha voltado.
+      {% else %}
+      Compra de {{ compra.data|date:"d/m/Y" }}{% if compra.nota_fiscal %}, NF {{ compra.nota_fiscal }}{% endif %}: {{ compra.quantidade|floatformat:"-3" }} {{ produto.get_unidade_display }}. Disponível para devolver: <strong>{{ disponivel|floatformat:"-3" }}</strong>. A quantidade sai do estoque ao registrar.
+      {% endif %}
+    </p>
+    <form method="post">
+      {% csrf_token %}
+      {% for erro in form.non_field_errors %}<div class="alert alert-danger py-2">{{ erro }}</div>{% endfor %}
+      <div class="row g-3">
+        {% for campo in form %}
+        <div class="{% if campo.name == 'motivo' %}col-12{% else %}col-md-6{% endif %}">
+          <label class="form-label" for="{{ campo.id_for_label }}">{{ campo.label }}{% if campo.field.required %} <span class="text-danger">*</span>{% endif %}</label>
+          {{ campo }}
+          {% for erro in campo.errors %}<div class="text-danger small">{{ erro }}</div>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <button type="submit" class="btn btn-primary mt-3">Registrar devolução</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

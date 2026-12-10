@@ -99,6 +99,10 @@
         <dl class="row mb-0">
           <dt class="col-6">Valor recebido</dt>
           <dd class="col-6 text-end">{{ resultado.receita|currency }}</dd>
+          {% if resultado.devolvido %}
+          <dt class="col-6 text-danger">(−) Devolvido ao cliente</dt>
+          <dd class="col-6 text-end text-danger">{{ resultado.devolvido|currency }}</dd>
+          {% endif %}
           <dt class="col-6 text-danger">(−) Custo das peças</dt>
           <dd class="col-6 text-end text-danger">{{ resultado.custo_pecas|currency }}</dd>
           {% if resultado.taxa %}
@@ -135,6 +139,8 @@
               <td>
                 {{ item.descricao }}
                 {% if item.abaixo_do_custo and venda.status != 'cancelada' %}<i class="bi bi-exclamation-triangle-fill text-warning" title="Abaixo do custo"></i>{% endif %}
+                {% url 'devolucoes:venda_item' item.pk as url_devolver %}
+                {% include 'devolucoes/_botao.html' with url=url_devolver %}
               </td>
               <td>{{ item.quantidade|floatformat:"-3" }}</td>
               <td>{{ item.preco_unitario|currency }}</td>
@@ -145,8 +151,11 @@
         </table>
       </div>
     </div>
+    {% include 'devolucoes/_lista.html' %}
   </div>
 </div>
+
+{% include 'devolucoes/_modal.html' %}
 
 {% if historico_list %}
 <div class="card mt-3">

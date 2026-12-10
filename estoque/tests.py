@@ -1,12 +1,14 @@
+from datetime import datetime
 from decimal import Decimal
 
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import CustomUser
 
-from .forms import ProdutoForm
-from .models import MovimentacaoEstoque, Produto
+from .forms import MovimentacaoForm, ProdutoForm
+from .models import EstornoInvalido, Fornecedor, MovimentacaoEstoque, Produto
 
 
 def dados_produto(**extras):
@@ -132,3 +134,141 @@ class PaginacaoMovimentacoesTests(TestCase):
         resposta = self.client.get(reverse('estoque:movimentacao_list'), {'page': 2})
         self.assertEqual(len(resposta.context['movimentacoes']), 3)
         self.assertContains(resposta, 'Mostrando 21–23 de 23 movimentações')
+
+
+class FiltrosEEstornoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = CustomUser.objects.create_user(username='dono', password='senha-forte-123', role='admin')
+        cls.recepcao = CustomUser.objects.create_user(
+            username='balcao', password='senha-forte-123', role='recepcionista',
+        )
+        cls.mecanico = CustomUser.objects.create_user(
+            username='mecanico', password='senha-forte-123', role='mecanico',
+        )
+        cls.alfa = Fornecedor.objects.create(nome='Alfa Peças')
+        cls.beta = Fornecedor.objects.create(nome='Beta Peças')
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+        self.filtro = Produto.objects.create(
+            codigo='FL-01', nome='Filtro', fornecedor=self.alfa,
+            preco_custo=Decimal('10'), preco_venda=Decimal('20'), margem_lucro=Decimal('100'),
+        )
+        self.vela = Produto.objects.create(codigo='VE-01', nome='Vela', fornecedor=self.beta)
+
+    def movimentar(self, produto, tipo='entrada', quantidade='5', custo='0', **extras):
+        return MovimentacaoEstoque.objects.create(
+            produto=produto, tipo=tipo, quantidade=Decimal(quantidade), custo_unitario=Decimal(custo), **extras,
+        )
+
+    def listar(self, **filtros):
+        resposta = self.client.get(reverse('estoque:movimentacao_list'), filtros)
+        self.assertEqual(resposta.status_code, 200)
+        return list(resposta.context['movimentacoes'])
+
+    def em(self, movimentacao, dia, hora=12):
+        data = timezone.make_aware(datetime(2026, 10, dia, hora))
+        MovimentacaoEstoque.objects.filter(pk=movimentacao.pk).update(data=data)
+
+    def test_filtro_de_data_inclui_o_dia_final_no_fuso_local(self):
+        antiga, recente = self.movimentar(self.filtro), self.movimentar(self.filtro)
+        self.em(antiga, 5)
+        self.em(recente, 10, hora=23)
+        self.assertEqual(self.listar(de='2026-10-06', ate='2026-10-10'), [recente])
+        self.assertEqual(self.listar(ate='2026-10-09'), [antiga])
+        self.assertEqual(len(self.listar(de='xx', fornecedor='abc', tipo='nada')), 2)
+
+    def test_busca_tipo_e_fornecedor(self):
+        do_filtro = self.movimentar(self.filtro, nota_fiscal='NF-77')
+        da_vela = self.movimentar(self.vela)
+        saida = self.movimentar(self.vela, tipo='saida', quantidade='1')
+        self.assertEqual(self.listar(q='nf-77'), [do_filtro])
+        self.assertEqual(self.listar(q='ve-01', tipo='saida'), [saida])
+        self.assertEqual(self.listar(fornecedor=self.beta.pk), [saida, da_vela])
+
+    def test_fornecedor_da_compra_vale_mais_que_o_do_cadastro(self):
+        compra = self.movimentar(self.filtro, fornecedor=self.beta)
+        padrao = self.movimentar(self.filtro)
+        self.assertEqual(padrao.fornecedor, self.alfa)
+        self.assertEqual(self.listar(fornecedor=self.beta.pk), [compra])
+        Produto.objects.filter(pk=self.filtro.pk).update(fornecedor=self.beta)
+        self.assertEqual(self.listar(fornecedor=self.alfa.pk), [padrao])
+
+    def test_produtos_por_fornecedor(self):
+        resposta = self.client.get(reverse('estoque:list'), {'fornecedor': self.alfa.pk})
+        self.assertEqual(list(resposta.context['produtos']), [self.filtro])
+
+    def test_fornecedor_com_compra_nao_e_excluido(self):
+        self.movimentar(self.filtro)
+        self.client.post(reverse('estoque:fornecedor_delete', args=[self.alfa.pk]), {'acao': 'excluir'})
+        self.assertTrue(Fornecedor.objects.filter(pk=self.alfa.pk).exists())
+
+    def test_formulario_recusa_quantidade_negativa_ou_zero(self):
+        for tipo, quantidade, valido in [
+            ('saida', '-5', False), ('entrada', '0', False), ('ajuste', '-1', False), ('ajuste', '0', True),
+        ]:
+            form = MovimentacaoForm({
+                'produto': self.filtro.pk, 'tipo': tipo, 'quantidade': quantidade, 'custo_unitario': '0',
+            })
+            self.assertEqual(form.is_valid(), valido, (tipo, quantidade))
+
+    def test_salvar_de_novo_nao_reaplica_no_estoque(self):
+        movimentacao = self.movimentar(self.filtro)
+        movimentacao.observacao = 'corrigida'
+        movimentacao.save()
+        self.filtro.refresh_from_db()
+        self.assertEqual(self.filtro.estoque_atual, Decimal('5'))
+
+    def test_estorno_de_entrada_restaura_estoque_custo_e_preco(self):
+        entrada = self.movimentar(self.filtro, custo='15')
+        self.filtro.refresh_from_db()
+        self.assertEqual(self.filtro.preco_venda, Decimal('30'))
+        self.client.post(reverse('estoque:movimentacao_estornar', args=[entrada.pk]), {'motivo': 'Digitei errado'})
+        self.filtro.refresh_from_db()
+        self.assertEqual(self.filtro.estoque_atual, Decimal('0'))
+        self.assertEqual(self.filtro.preco_custo, Decimal('10'))
+        self.assertEqual(self.filtro.preco_venda, Decimal('20'))
+        self.assertEqual([m.estorno_de for m in self.listar(tipo='estorno')], [entrada])
+        self.assertEqual(self.listar(tipo='saida'), [])
+        entrada = MovimentacaoEstoque.objects.get(pk=entrada.pk)
+        with self.assertRaises(EstornoInvalido):
+            entrada.estornar(usuario=self.admin, motivo='de novo')
+
+    def test_estorno_nao_mexe_no_custo_de_compra_posterior(self):
+        errada = self.movimentar(self.filtro, custo='15')
+        self.movimentar(self.filtro, custo='18')
+        estorno = errada.estornar(usuario=self.admin, motivo='x')
+        self.assertIs(estorno.custo_restaurado, False)
+        self.filtro.refresh_from_db()
+        self.assertEqual(self.filtro.preco_custo, Decimal('18'))
+        self.assertEqual(self.filtro.estoque_atual, Decimal('5'))
+
+    def test_estorno_de_saida_devolve_ao_estoque(self):
+        self.movimentar(self.filtro)
+        self.movimentar(self.filtro, tipo='saida', quantidade='2').estornar(usuario=self.admin, motivo='x')
+        self.filtro.refresh_from_db()
+        self.assertEqual(self.filtro.estoque_atual, Decimal('5'))
+
+    def test_estorno_bloqueado_sem_saldo_sem_motivo_ou_apos_inventario(self):
+        entrada = self.movimentar(self.filtro)
+        with self.assertRaises(EstornoInvalido):
+            entrada.estornar(usuario=self.admin, motivo=' ')
+        self.movimentar(self.filtro, tipo='saida', quantidade='3')
+        with self.assertRaisesMessage(EstornoInvalido, 'Estoque insuficiente'):
+            entrada.estornar(usuario=self.admin, motivo='x')
+        self.movimentar(self.filtro, tipo='ajuste', quantidade='20')
+        with self.assertRaisesMessage(EstornoInvalido, 'recontado'):
+            entrada.estornar(usuario=self.admin, motivo='x')
+
+    def test_mecanico_nao_estorna_e_recepcao_precisa_de_observacao(self):
+        entrada = self.movimentar(self.filtro)
+        url = reverse('estoque:movimentacao_estornar', args=[entrada.pk])
+        self.client.force_login(self.mecanico)
+        self.assertNotContains(self.client.get(reverse('estoque:movimentacao_list')), 'modalEstornar')
+        self.assertEqual(self.client.post(url, {'motivo': 'x'}).status_code, 403)
+        self.client.force_login(self.recepcao)
+        self.client.post(url, {'motivo': ' '})
+        self.assertFalse(MovimentacaoEstoque.objects.filter(estorno_de=entrada).exists())
+        self.client.post(url, {'motivo': 'Digitado em dobro'})
+        self.assertTrue(MovimentacaoEstoque.objects.filter(estorno_de=entrada).exists())

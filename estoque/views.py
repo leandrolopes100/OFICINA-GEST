@@ -8,10 +8,16 @@ from django.db.models.deletion import ProtectedError
 from django.db.models import Q, Sum, F
 from django.shortcuts import get_object_or_404, render, redirect
 
-from .models import Produto, Fornecedor, Categoria, MovimentacaoEstoque
+from .models import Produto, Fornecedor, Categoria, EstornoInvalido, MovimentacaoEstoque
 from .forms import ProdutoForm, FornecedorForm, MovimentacaoForm
 from core.mixins import RoleRequiredMixin
-from core.utils import rate_limit_ajax
+from core.utils import periodo_do_request, rate_limit_ajax
+from devolucoes.itens import PERFIS_QUE_DEVOLVEM
+
+
+def _fornecedor_do_request(request):
+    valor = request.GET.get('fornecedor', '')
+    return int(valor) if valor.isdecimal() and len(valor) <= 9 else None
 
 
 class ProdutoListView(LoginRequiredMixin, ListView):
@@ -37,6 +43,10 @@ class ProdutoListView(LoginRequiredMixin, ListView):
         if cat:
             qs = qs.filter(categoria_id=cat)
 
+        fornecedor = _fornecedor_do_request(self.request)
+        if fornecedor:
+            qs = qs.filter(fornecedor_id=fornecedor)
+
         # Filtro de alerta só faz sentido para produtos ativos
         if self.request.GET.get('alerta') and status != 'inativos':
             qs = qs.filter(estoque_atual__lte=F('estoque_minimo'))
@@ -49,6 +59,8 @@ class ProdutoListView(LoginRequiredMixin, ListView):
         ctx['q']                = self.request.GET.get('q', '')
         ctx['status_filtro']    = self.request.GET.get('status', 'ativos')
         ctx['categoria_filtro'] = self.request.GET.get('categoria', '')
+        ctx['fornecedores']     = Fornecedor.objects.all()
+        ctx['fornecedor_filtro'] = _fornecedor_do_request(self.request)
         ctx['alerta_filtro']    = self.request.GET.get('alerta', '')
         ctx['total_inativos']   = Produto.objects.filter(ativo=False).count()
         ctx['alertas']          = Produto.objects.filter(
@@ -64,7 +76,9 @@ class ProdutoDetailView(LoginRequiredMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx['movimentacoes'] = self.object.movimentacoes.order_by('-data')[:20]
+        ctx['movimentacoes'] = (
+            self.object.movimentacoes.select_related('usuario', 'fornecedor').order_by('-data', '-pk')[:20]
+        )
         return ctx
 
 
@@ -195,7 +209,71 @@ class MovimentacaoListView(LoginRequiredMixin, ListView):
     paginate_by = 20
 
     def get_queryset(self):
-        return MovimentacaoEstoque.objects.select_related('produto', 'usuario').order_by('-data')
+        qs = MovimentacaoEstoque.objects.select_related(
+            'produto__fornecedor', 'fornecedor', 'usuario', 'estorno', 'ordem_servico', 'venda_balcao',
+            'saida_ao_fornecedor', 'retorno_do_fornecedor',
+        ).prefetch_related('devolucoes_fornecedor').order_by('-data', '-pk')
+
+        busca = self.request.GET.get('q', '').strip()
+        tipo = self.request.GET.get('tipo', '')
+        fornecedor = _fornecedor_do_request(self.request)
+        de, ate = periodo_do_request(self.request)
+
+        if busca:
+            qs = qs.filter(
+                Q(produto__nome__icontains=busca)
+                | Q(produto__codigo__icontains=busca)
+                | Q(nota_fiscal__icontains=busca)
+            )
+        if tipo == 'estorno':
+            qs = qs.filter(estorno_de__isnull=False)
+        elif tipo in dict(MovimentacaoEstoque.TIPO_CHOICES):
+            qs = qs.filter(tipo=tipo, estorno_de__isnull=True)
+        if fornecedor:
+            qs = qs.do_fornecedor(fornecedor)
+        if de:
+            qs = qs.filter(data__date__gte=de)
+        if ate:
+            qs = qs.filter(data__date__lte=ate)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        de, ate = periodo_do_request(self.request)
+        ctx['busca'] = self.request.GET.get('q', '')
+        ctx['tipo_atual'] = self.request.GET.get('tipo', '')
+        ctx['pode_estornar'] = self.request.user.role in PERFIS_QUE_DEVOLVEM
+        ctx['tipo_choices'] = MovimentacaoEstoque.TIPO_CHOICES + [('estorno', 'Estorno')]
+        ctx['fornecedores'] = Fornecedor.objects.all()
+        ctx['fornecedor_filtro'] = _fornecedor_do_request(self.request)
+        ctx['data_de'] = de.isoformat() if de else ''
+        ctx['data_ate'] = ate.isoformat() if ate else ''
+        ctx['tem_filtro'] = any([
+            ctx['busca'].strip(), ctx['tipo_atual'], ctx['fornecedor_filtro'], de, ate,
+        ])
+        return ctx
+
+
+class MovimentacaoEstornarView(RoleRequiredMixin, View):
+    allowed_roles = PERFIS_QUE_DEVOLVEM
+
+    def post(self, request, pk):
+        movimentacao = get_object_or_404(MovimentacaoEstoque, pk=pk)
+        try:
+            estorno = movimentacao.estornar(usuario=request.user, motivo=request.POST.get('motivo', ''))
+        except EstornoInvalido as erro:
+            messages.error(request, str(erro))
+        else:
+            messages.success(request, f'Movimentação de "{estorno.produto.nome}" estornada. Estoque atualizado.')
+            if estorno.custo_restaurado:
+                messages.info(request, 'O custo que a peça tinha antes da entrada foi restaurado.')
+            elif estorno.custo_restaurado is False:
+                messages.warning(
+                    request,
+                    'O custo da peça foi alterado depois desta entrada e não foi mexido. '
+                    'Confira o custo e o preço de venda no cadastro.',
+                )
+        return redirect('estoque:movimentacao_list')
 
 
 class MovimentacaoCreateView(LoginRequiredMixin, CreateView):
@@ -312,8 +390,14 @@ class FornecedorDeleteView(LoginRequiredMixin, View):
 
         if acao == 'excluir':
             nome = fornecedor.nome
-            # SET_NULL: a exclusão sempre funciona — produtos ficam sem fornecedor
-            fornecedor.delete()
+            try:
+                fornecedor.delete()
+            except ProtectedError:
+                messages.error(
+                    request,
+                    f'"{nome}" tem compras registradas no estoque e não pode ser excluído. Use a opção Inativar.',
+                )
+                return redirect('estoque:fornecedor_delete', pk=pk)
             messages.success(request, f'Fornecedor "{nome}" excluído permanentemente.')
             return redirect('estoque:fornecedor_list')
 

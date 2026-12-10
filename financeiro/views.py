@@ -80,6 +80,12 @@ class LancamentoUpdateView(RoleRequiredMixin, UpdateView):
     success_url = reverse_lazy('financeiro:list')
     allowed_roles = ['admin']
 
+    def get(self, request, *args, **kwargs):
+        return _bloqueio_por_devolucao(request, self.get_object()) or super().get(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        return _bloqueio_por_devolucao(request, self.get_object()) or super().post(request, *args, **kwargs)
+
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx['formas_data'] = _formas_data()
@@ -116,7 +122,34 @@ class LancamentoPagarView(RoleRequiredMixin, View):
         return redirect(reverse('financeiro:list'))
 
 
+def _bloqueio_por_devolucao(request, lancamento):
+    from devolucoes.models import DevolucaoPeca
+
+    if hasattr(lancamento, 'devolucao_fornecedor'):
+        messages.error(request, 'Este lançamento veio de uma devolução ao fornecedor e não pode ser alterado.')
+        return redirect('devolucoes:fornecedor_lista')
+    documento = lancamento.ordem_servico or lancamento.venda_balcao
+    if documento is None:
+        return None
+    if lancamento.categoria == 'devolucao':
+        mensagem = f'Este lançamento é o reembolso de uma peça devolvida ({documento}) e não pode ser alterado.'
+    elif (
+        lancamento.tipo == 'receita'
+        and DevolucaoPeca.do_documento(documento).filter(antes_do_pagamento=False).exists()
+    ):
+        mensagem = f'{documento} tem peça devolvida depois do pagamento: o recebimento não pode mais ser alterado.'
+    else:
+        return None
+    messages.error(request, mensagem)
+    if lancamento.venda_balcao_id:
+        return redirect('vendas:detalhe', pk=lancamento.venda_balcao_id)
+    return redirect('ordens_servico:os_detalhe', pk=lancamento.ordem_servico_id)
+
+
 def _bloqueio_lancamento_de_venda(request, lancamento):
+    bloqueio = _bloqueio_por_devolucao(request, lancamento)
+    if bloqueio:
+        return bloqueio
     if not lancamento.venda_balcao_id:
         return None
     messages.error(

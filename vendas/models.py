@@ -6,6 +6,7 @@ from django.db import models, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from devolucoes.itens import ItemDevolvivel
 from estoque.models import Produto
 
 
@@ -32,6 +33,7 @@ class ResultadoVenda:
     taxa: Decimal
     lucro: Decimal
     margem: Decimal | None
+    devolvido: Decimal = Decimal('0')
 
 
 class VendaBalcao(models.Model):
@@ -92,7 +94,19 @@ class VendaBalcao(models.Model):
 
     @property
     def pode_cancelar(self):
+        return self.status == 'finalizada' and not self.tem_devolucao
+
+    @property
+    def tem_devolucao(self):
+        return self.itens.filter(devolucoes__isnull=False).exists()
+
+    @property
+    def aceita_devolucao(self):
         return self.status == 'finalizada'
+
+    @property
+    def valor_bruto(self):
+        return self.subtotal
 
     @classmethod
     def registrar(cls, *, itens, forma_pagamento, usuario, cliente=None,
@@ -210,6 +224,10 @@ class VendaBalcao(models.Model):
 
         with transaction.atomic():
             venda = VendaBalcao.objects.select_for_update().get(pk=self.pk)
+            if venda.tem_devolucao:
+                raise VendaInvalida(
+                    f'A venda V-{venda.numero} já tem peça devolvida. Devolva as peças restantes em vez de cancelar.'
+                )
             if not venda.pode_cancelar:
                 raise VendaInvalida(f'A venda V-{venda.numero} já está cancelada.')
             for item in venda.itens.select_related('produto'):
@@ -237,6 +255,7 @@ class VendaBalcao(models.Model):
         return self
 
     def resultado(self):
+        from devolucoes.models import DevolucaoPeca
         from financeiro.models import Lancamento
 
         if self.status == 'cancelada':
@@ -248,13 +267,20 @@ class VendaBalcao(models.Model):
         receita = recebido['valor'] if recebido['valor'] is not None else self.total
         taxa = recebido['taxa'] or Decimal('0')
         custo = sum((item.custo_total for item in self.itens.all()), Decimal('0'))
-        lucro = receita - custo - taxa
+        devolvido = DevolucaoPeca.total_reembolsado(self)
+        custo -= DevolucaoPeca.recuperado_do_documento(self)
+        receita_liquida = receita - devolvido
+        lucro = receita_liquida - custo - taxa
         return ResultadoVenda(
             receita=receita,
             custo_pecas=custo,
             taxa=taxa,
             lucro=lucro,
-            margem=(lucro / receita * 100).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP) if receita else None,
+            margem=(
+                (lucro / receita_liquida * 100).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
+                if receita_liquida else None
+            ),
+            devolvido=devolvido,
         )
 
 
@@ -262,7 +288,7 @@ def _dinheiro(valor):
     return valor.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 
-class ItemVenda(models.Model):
+class ItemVenda(ItemDevolvivel, models.Model):
     venda = models.ForeignKey(VendaBalcao, on_delete=models.CASCADE, related_name='itens')
     produto = models.ForeignKey(Produto, on_delete=models.PROTECT, related_name='itens_venda_balcao')
     descricao = models.CharField('Descrição', max_length=300)
@@ -282,6 +308,10 @@ class ItemVenda(models.Model):
     def save(self, *args, **kwargs):
         self.total = _dinheiro(self.quantidade * self.preco_unitario)
         super().save(*args, **kwargs)
+
+    @property
+    def documento(self):
+        return self.venda
 
     @property
     def custo_total(self):

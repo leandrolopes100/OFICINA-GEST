@@ -14,9 +14,11 @@
   </h4>
   <div class="d-flex gap-2">
     {% if cliente.ativo %}
+      {% if user.ve_dados_pessoais %}
       <a href="{% url 'clientes:update' cliente.pk %}" class="btn btn-warning btn-sm">
         <i class="bi bi-pencil"></i> Editar
       </a>
+      {% endif %}
       <a href="{% url 'veiculos:create' %}?cliente={{ cliente.pk }}" class="btn btn-success btn-sm">
         <i class="bi bi-plus"></i> Novo Veículo
       </a>
@@ -64,6 +66,7 @@
           <dt class="col-5">Tipo</dt>
           <dd class="col-7">{{ cliente.get_tipo_pessoa_display }}</dd>
 
+          {% if user.ve_dados_pessoais %}
           <dt class="col-5">CPF/CNPJ</dt>
           <dd class="col-7">{{ cliente.cpf_cnpj }}</dd>
 
@@ -98,6 +101,7 @@
           {% if cliente.endereco_completo %}
           <dt class="col-5">Endereço</dt>
           <dd class="col-7">{{ cliente.endereco_completo }}</dd>
+          {% endif %}
           {% endif %}
 
           <dt class="col-5">Cadastro</dt>

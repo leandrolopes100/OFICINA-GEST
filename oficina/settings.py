@@ -42,6 +42,9 @@ if os.environ.get('DJANGO_HTTPS_ENABLED', 'False') == 'True':
     SECURE_HSTS_PRELOAD = False
 
 SECURE_REFERRER_POLICY = 'same-origin'
+SESSION_COOKIE_NAME = 'sessao'
+CSRF_COOKIE_NAME = 'formulario'
+MESSAGE_STORAGE = 'django.contrib.messages.storage.session.SessionStorage'
 SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SAMESITE = 'Lax'
 
@@ -70,6 +73,7 @@ INSTALLED_APPS = [
     'financeiro',
     'relatorios',
     'vendas',
+    'devolucoes',
 ]
 
 MIDDLEWARE = [
@@ -210,6 +214,10 @@ DEFAULT_FROM_EMAIL  = os.environ.get(
 OFICINA_NOME      = os.environ.get('OFICINA_NOME') or 'Oficina-Gest'
 OFICINA_WHATSAPP  = os.environ.get('OFICINA_WHATSAPP', '')
 OFICINA_LOGO      = os.environ.get('OFICINA_LOGO') or 'logo_parceiro_claro.png'
+OFICINA_RAZAO_SOCIAL      = os.environ.get('OFICINA_RAZAO_SOCIAL', '')
+OFICINA_CNPJ              = os.environ.get('OFICINA_CNPJ', '')
+OFICINA_ENDERECO          = os.environ.get('OFICINA_ENDERECO', '')
+OFICINA_EMAIL_PRIVACIDADE = os.environ.get('OFICINA_EMAIL_PRIVACIDADE', '')
 
 IP_CLIENTE_CABECALHO =os.environ.get('DJANGO_IP_CLIENTE_CABECALHO') or 'HTTP_X_FORWARDED_FOR'
 

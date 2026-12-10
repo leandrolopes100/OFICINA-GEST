@@ -1,0 +1,89 @@
+{% if pode_devolver %}
+<div class="modal fade" id="modalDevolver" tabindex="-1" aria-labelledby="modalDevolverTitulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" id="formDevolver">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalDevolverTitulo"><i class="bi bi-arrow-return-left text-danger"></i> Devolver peça</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+        </div>
+        <div class="modal-body">
+          <p class="fw-semibold mb-3" id="devolucaoDescricao"></p>
+          <div class="row g-3">
+            <div class="col-6">
+              <label class="form-label" for="devolucaoQuantidade">Quantidade</label>
+              <input type="number" name="quantidade" id="devolucaoQuantidade" class="form-control" step="0.001" min="0.001" required>
+              <div class="form-text">Disponível: <span id="devolucaoDisponivel"></span></div>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="devolucaoValor">{% if ja_pago %}Reembolso (R$){% else %}Abater do total (R$){% endif %}</label>
+              <input type="number" name="valor" id="devolucaoValor" class="form-control" step="0.01" min="0">
+              <div class="form-text">Já considera o desconto.</div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="devolucaoCondicao">Condição da peça</label>
+              <select name="condicao" id="devolucaoCondicao" class="form-select" required>
+                <option value="">— Selecione —</option>
+                <option value="boa">Peça boa — volta ao estoque</option>
+                <option value="defeito">Com defeito — não volta ao estoque</option>
+              </select>
+            </div>
+            {% if ja_pago %}
+            <div class="col-12">
+              <label class="form-label" for="devolucaoForma">Forma do reembolso</label>
+              <select name="forma_pagamento" id="devolucaoForma" class="form-select">
+                <option value="">— Selecione —</option>
+                {% for forma in formas_pagamento %}
+                <option value="{{ forma.pk|stringformat:'d' }}">{{ forma.nome }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endif %}
+            <div class="col-12">
+              <label class="form-label" for="devolucaoMotivo">Observação / motivo <span class="text-danger">*</span></label>
+              <textarea name="motivo" id="devolucaoMotivo" class="form-control" rows="2" maxlength="500" required></textarea>
+            </div>
+          </div>
+          <small class="text-muted d-block mt-2">Esta ação não pode ser desfeita.</small>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Voltar</button>
+          <button type="submit" class="btn btn-danger">Registrar devolução</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var formulario = document.getElementById('formDevolver');
+  var quantidade = document.getElementById('devolucaoQuantidade');
+  var valor = document.getElementById('devolucaoValor');
+  var forma = document.getElementById('devolucaoForma');
+  var unitario = 0;
+
+  function exigirForma() {
+    if (forma) forma.required = valor.value === '' || parseFloat(valor.value) > 0;
+  }
+  function sugerirValor() {
+    valor.value = (Math.round((unitario * (parseFloat(quantidade.value) || 0) + 1e-9) * 100) / 100).toFixed(2);
+    exigirForma();
+  }
+
+  document.getElementById('modalDevolver').addEventListener('show.bs.modal', function (evento) {
+    var dados = evento.relatedTarget.dataset;
+    formulario.reset();
+    formulario.action = dados.url;
+    document.getElementById('devolucaoDescricao').textContent = dados.descricao;
+    document.getElementById('devolucaoDisponivel').textContent = parseFloat(dados.disponivel).toLocaleString('pt-BR');
+    unitario = parseFloat(dados.unitario);
+    quantidade.max = dados.disponivel;
+    quantidade.value = parseFloat(dados.disponivel);
+    sugerirValor();
+  });
+  quantidade.addEventListener('input', sugerirValor);
+  valor.addEventListener('input', exigirForma);
+}());
+</script>
+{% endif %}

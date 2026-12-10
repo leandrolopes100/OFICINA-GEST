@@ -4,6 +4,7 @@ from urllib.parse import quote
 from django.conf import settings
 
 _NAO_DIGITO = re.compile(r'\D')
+_TELEFONE_NO_TEXTO = re.compile(r'\(\d{2}\)\s?\d{4,5}-\d{4}')
 
 
 def _normalizar(numero):
@@ -40,6 +41,15 @@ def formatar_telefone_exibicao(telefone_normalizado):
     return f'({ddd}) {resto[:-4]}-{resto[-4:]}'
 
 
+def mascarar_telefone(telefone):
+    digitos = _NAO_DIGITO.sub('', telefone or '')
+    return f'(**) *****-**{digitos[-2:]}' if len(digitos) >= 8 else ''
+
+
+def mascarar_telefones_no_texto(texto):
+    return _TELEFONE_NO_TEXTO.sub(lambda achado: mascarar_telefone(achado.group()), texto or '')
+
+
 def montar_link_whatsapp(telefone_normalizado, texto):
     return f'https://wa.me/{telefone_normalizado}?text={quote(texto)}'
 
@@ -49,6 +59,10 @@ def identidade_oficina():
         'nome': settings.OFICINA_NOME,
         'logo': settings.OFICINA_LOGO,
         'whatsapp': normalizar_telefone_whatsapp(settings.OFICINA_WHATSAPP),
+        'razao_social': settings.OFICINA_RAZAO_SOCIAL,
+        'cnpj': settings.OFICINA_CNPJ,
+        'endereco': settings.OFICINA_ENDERECO,
+        'email_privacidade': settings.OFICINA_EMAIL_PRIVACIDADE,
     }
 
 
@@ -58,7 +72,9 @@ def telefone_whatsapp_cliente(cliente):
     return normalizar_telefone_whatsapp(cliente.celular, cliente.telefone)
 
 
-def motivo_sem_whatsapp(cliente):
+def motivo_sem_whatsapp(cliente, usuario):
+    if not usuario.ve_dados_pessoais:
+        return 'O envio pelo WhatsApp é feito pela recepção ou pelo administrador.'
     if not cliente.whatsapp:
         return 'O cadastro do cliente está marcado como "sem WhatsApp".'
     if not telefone_whatsapp_cliente(cliente):

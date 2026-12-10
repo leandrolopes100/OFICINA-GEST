@@ -122,7 +122,7 @@ class OrcamentoDetailView(LoginRequiredMixin, DetailView):
         ctx['historico_list'] = self.object.historico.select_related('usuario')[:15]
         ctx['resposta_cliente'] = self.object.respostas_cliente.first()
         ctx['motivo_bloqueio_envio'] = motivo_bloqueio_envio(self.object)
-        ctx['motivo_sem_whatsapp'] = ctx['motivo_bloqueio_envio'] or motivo_sem_whatsapp(self.object.cliente)
+        ctx['motivo_sem_whatsapp'] = ctx['motivo_bloqueio_envio'] or motivo_sem_whatsapp(self.object.cliente, self.request.user)
         ctx['url_publica'] = (
             url_publica_orcamento(self.request, self.object)
             if self.object.link_visivel_ao_cliente else ''
@@ -278,7 +278,7 @@ class OrcamentoEnviarWhatsAppView(LoginRequiredMixin, View):
         orc = get_object_or_404(Orcamento.objects.select_related('cliente', 'veiculo__modelo'), pk=pk)
         url_detalhe = reverse('orcamentos:detail', kwargs={'pk': pk})
 
-        motivo = motivo_bloqueio_envio(orc) or motivo_sem_whatsapp(orc.cliente)
+        motivo = motivo_bloqueio_envio(orc) or motivo_sem_whatsapp(orc.cliente, request.user)
         if motivo:
             messages.error(request, f'Não foi possível enviar pelo WhatsApp. {motivo}')
             return redirect(url_detalhe)
@@ -444,7 +444,11 @@ class OrcamentoPdfView(LoginRequiredMixin, View):
     def get(self, request, pk):
         from .pdf import gerar_pdf_orcamento
         orc       = get_object_or_404(Orcamento, pk=pk)
-        pdf_bytes = gerar_pdf_orcamento(orc)
+        pdf_bytes = gerar_pdf_orcamento(
+            orc,
+            mostrar_telefone=request.user.ve_dados_pessoais,
+            url_privacidade=request.build_absolute_uri(reverse('privacidade')),
+        )
         response  = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'inline; filename="orcamento-{orc.numero}.pdf"'
         return response

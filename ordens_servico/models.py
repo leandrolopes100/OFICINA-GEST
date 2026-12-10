@@ -9,6 +9,7 @@ from django.utils import timezone
 from clientes.models import Cliente
 from veiculos.models import Veiculo
 from orcamentos.models import Orcamento, TipoServico
+from devolucoes.itens import ItemDevolvivel
 from estoque.models import Produto
 
 
@@ -22,6 +23,7 @@ class ResultadoOS:
     realizado: bool
     custo_previsto: bool
     custo_estimado: bool
+    devolvido: Decimal = Decimal('0')
     itens_abaixo_do_custo: list = field(default_factory=list)
 
 
@@ -83,6 +85,9 @@ class OrdemServico(models.Model):
     subtotal_servicos = models.DecimalField('Subtotal Serviços', max_digits=10, decimal_places=2, default=0)
     subtotal_pecas = models.DecimalField('Subtotal Peças', max_digits=10, decimal_places=2, default=0)
     desconto_valor = models.DecimalField('Desconto (R$)', max_digits=10, decimal_places=2, default=0)
+    abatimento_devolucoes = models.DecimalField(
+        'Abatido por devolução', max_digits=10, decimal_places=2, default=0, editable=False,
+    )
     total = models.DecimalField('Total', max_digits=10, decimal_places=2, default=0)
     defeito_relatado = models.TextField('Defeito Relatado pelo Cliente')
     diagnostico = models.TextField('Diagnóstico do Mecânico', blank=True)
@@ -134,7 +139,7 @@ class OrdemServico(models.Model):
         subtotal_pca = self.itens_peca.aggregate(t=Sum('total'))['t'] or Decimal('0')
         self.subtotal_servicos = subtotal_srv
         self.subtotal_pecas = subtotal_pca
-        self.total = subtotal_srv + subtotal_pca - self.desconto_valor
+        self.total = subtotal_srv + subtotal_pca - self.desconto_valor - self.abatimento_devolucoes
         self.save(update_fields=['subtotal_servicos', 'subtotal_pecas', 'total'])
 
     def pode_mudar_para(self, novo_status: str) -> bool:
@@ -201,6 +206,14 @@ class OrdemServico(models.Model):
         ]
 
     @property
+    def aceita_devolucao(self):
+        return self.status in ('concluida', 'entregue')
+
+    @property
+    def valor_bruto(self):
+        return self.subtotal_servicos + self.subtotal_pecas
+
+    @property
     def pode_editar(self):
         return self.status in ('aberta', 'em_andamento', 'aguardando')
 
@@ -248,9 +261,12 @@ class OrdemServico(models.Model):
         return itens
 
     def resultado(self):
+        from devolucoes.models import DevolucaoPeca
         from financeiro.models import Lancamento
 
-        itens = [] if self.status == 'cancelada' else list(self.itens_peca.select_related('produto'))
+        itens = [] if self.status == 'cancelada' else list(
+            self.itens_peca.select_related('produto').prefetch_related('devolucoes')
+        )
         custo_pecas = sum((item.custo_total for item in itens), Decimal('0'))
         recebido = Lancamento.objects.filter(
             ordem_servico=self, tipo='receita', status='pago',
@@ -262,13 +278,20 @@ class OrdemServico(models.Model):
         else:
             receita = Decimal('0') if self.status == 'cancelada' else self.total
         taxa = (recebido['taxa'] or Decimal('0')) if realizado else Decimal('0')
-        lucro = receita - custo_pecas - taxa
+        devolvido = DevolucaoPeca.total_reembolsado(self)
+        custo_pecas -= DevolucaoPeca.recuperado_do_documento(self)
+        receita_liquida = receita - devolvido
+        lucro = receita_liquida - custo_pecas - taxa
         return ResultadoOS(
             receita=receita,
             custo_pecas=custo_pecas,
             taxa=taxa,
             lucro=lucro,
-            margem=(lucro / receita * 100).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP) if receita else None,
+            margem=(
+                (lucro / receita_liquida * 100).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
+                if receita_liquida else None
+            ),
+            devolvido=devolvido,
             realizado=realizado,
             custo_previsto=any(item.custo_unitario is None for item in itens),
             custo_estimado=any(item.custo_estimado for item in itens),
@@ -292,7 +315,7 @@ class ItemOSServico(models.Model):
         super().save(*args, **kwargs)
 
 
-class ItemOSPeca(models.Model):
+class ItemOSPeca(ItemDevolvivel, models.Model):
     ordem_servico = models.ForeignKey(OrdemServico, on_delete=models.CASCADE, related_name='itens_peca')
     produto = models.ForeignKey(Produto, on_delete=models.PROTECT)
     descricao = models.CharField('Descrição', max_length=300)
@@ -312,6 +335,10 @@ class ItemOSPeca(models.Model):
         super().save(*args, **kwargs)
 
     @property
+    def documento(self):
+        return self.ordem_servico
+
+    @property
     def custo_unitario_efetivo(self):
         if self.custo_unitario is not None:
             return self.custo_unitario
@@ -319,7 +346,13 @@ class ItemOSPeca(models.Model):
 
     @property
     def custo_total(self):
-        return (self.quantidade * self.custo_unitario_efetivo).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        abatida = sum(
+            (d.quantidade for d in self.devolucoes.all() if d.antes_do_pagamento and d.condicao == 'boa'),
+            Decimal('0'),
+        )
+        return ((self.quantidade - abatida) * self.custo_unitario_efetivo).quantize(
+            Decimal('0.01'), rounding=ROUND_HALF_UP,
+        )
 
     @property
     def abaixo_do_custo(self):

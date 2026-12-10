@@ -38,6 +38,9 @@ class LancamentoForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Força seleção explícita — sem default silencioso para 'receita'
         self.fields['tipo'].choices = [('', '— Receita ou Despesa? —')] + list(Lancamento.TIPO_CHOICES)
+        self.fields['categoria'].choices = [
+            opcao for opcao in Lancamento.CATEGORIA_CHOICES if opcao[0] not in ('devolucao', 'ressarcimento')
+        ]
         self.helper = FormHelper()
         self.helper.layout = Layout(
             Row(Column('tipo', css_class='col-md-4'), Column('categoria', css_class='col-md-4'), Column('status', css_class='col-md-4')),

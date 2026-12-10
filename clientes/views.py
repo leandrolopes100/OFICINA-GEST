@@ -9,7 +9,16 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.db.models import Q, Count
 from .models import Cliente
 from .forms import ClienteForm
+from core.mixins import DadosPessoaisRequiredMixin
 from core.utils import rate_limit_ajax
+
+
+def _filtro_busca(termo, usuario, *campos_pessoais):
+    filtro = Q(nome__icontains=termo)
+    if usuario.ve_dados_pessoais:
+        for campo in campos_pessoais:
+            filtro |= Q(**{f'{campo}__icontains': termo})
+    return filtro
 
 
 class ClienteListView(LoginRequiredMixin, ListView):
@@ -23,7 +32,7 @@ class ClienteListView(LoginRequiredMixin, ListView):
         qs = Cliente.objects.filter(ativo=not inativos).annotate(num_veiculos=Count('veiculos')).order_by('nome')
         q = self.request.GET.get('q')
         if q:
-            qs = qs.filter(Q(nome__icontains=q) | Q(cpf_cnpj__icontains=q) | Q(telefone__icontains=q))
+            qs = qs.filter(_filtro_busca(q, self.request.user, 'cpf_cnpj', 'telefone'))
         return qs
 
     def get_context_data(self, **kwargs):
@@ -66,7 +75,7 @@ class ClienteCreateView(LoginRequiredMixin, CreateView):
         return reverse_lazy('clientes:detail', kwargs={'pk': self.object.pk})
 
 
-class ClienteUpdateView(LoginRequiredMixin, UpdateView):
+class ClienteUpdateView(DadosPessoaisRequiredMixin, UpdateView):
     model = Cliente
     form_class = ClienteForm
     template_name = 'clientes/cliente_form.html'
@@ -119,8 +128,10 @@ def cliente_toggle_ativo(request, pk):
 @rate_limit_ajax(max_calls=60, window=60)
 def cliente_search_ajax(request):
     q = request.GET.get('q', '')
-    clientes = Cliente.objects.filter(
-        Q(nome__icontains=q) | Q(cpf_cnpj__icontains=q), ativo=True
-    )[:10]
-    data = [{'id': c.id, 'text': f'{c.nome} — {c.cpf_cnpj}'} for c in clientes]
+    clientes = Cliente.objects.filter(_filtro_busca(q, request.user, 'cpf_cnpj'), ativo=True)[:10]
+    mostrar_documento = request.user.ve_dados_pessoais
+    data = [
+        {'id': c.id, 'text': f'{c.nome} — {c.cpf_cnpj}' if mostrar_documento else c.nome}
+        for c in clientes
+    ]
     return JsonResponse({'results': data})

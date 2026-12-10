@@ -59,15 +59,15 @@
       <div class="table-responsive">
         <table class="table table-sm mb-0">
           <thead class="table-light">
-            <tr><th>Data</th><th>Tipo</th><th>Quantidade</th><th>Custo Unit.</th><th>Usuário</th><th>Observação</th></tr>
+            <tr><th>Data</th><th>Tipo</th><th>Quantidade</th><th>Custo Unit.</th><th>Fornecedor</th><th>Usuário</th><th>Observação</th></tr>
           </thead>
           <tbody>
             {% for mov in movimentacoes %}
             <tr>
               <td>{{ mov.data|date:"d/m/Y H:i" }}</td>
               <td>
-                <span class="badge {% if mov.tipo == 'entrada' or mov.tipo == 'devolucao' %}bg-success{% elif mov.tipo == 'saida' %}bg-danger{% else %}bg-secondary{% endif %}">
-                  {{ mov.get_tipo_display }}
+                <span class="badge {% if mov.estorno_de_id %}bg-dark{% elif mov.tipo == 'entrada' or mov.tipo == 'devolucao' %}bg-success{% elif mov.tipo == 'saida' %}bg-danger{% else %}bg-secondary{% endif %}">
+                  {{ mov.rotulo_tipo }}
                 </span>
               </td>
               <td>
@@ -76,11 +76,12 @@
                 </span>
               </td>
               <td>{{ mov.custo_unitario|currency }}</td>
+              <td><small>{{ mov.fornecedor|default:"—" }}</small></td>
               <td>{{ mov.usuario|default:"—" }}</td>
               <td><small class="text-muted">{{ mov.observacao|truncatechars:40 }}</small></td>
             </tr>
             {% empty %}
-            <tr><td colspan="6" class="text-muted text-center py-3">Nenhuma movimentação registrada.</td></tr>
+            <tr><td colspan="7" class="text-muted text-center py-3">Nenhuma movimentação registrada.</td></tr>
             {% endfor %}
           </tbody>
         </table>

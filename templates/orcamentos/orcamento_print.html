@@ -251,6 +251,7 @@
     <div class="info-box">
       <div class="info-box-title">Cliente</div>
       <div class="info-row"><span class="info-label">Nome:</span><span class="info-value">{{ orcamento.cliente.nome }}</span></div>
+      {% if user.ve_dados_pessoais %}
       <div class="info-row"><span class="info-label">CPF/CNPJ:</span><span class="info-value">{{ orcamento.cliente.cpf_cnpj|cpf_cnpj }}</span></div>
       <div class="info-row"><span class="info-label">Telefone:</span><span class="info-value">{{ orcamento.cliente.telefone }}{% if orcamento.cliente.celular %} · {{ orcamento.cliente.celular }}{% endif %}</span></div>
       {% if orcamento.cliente.email %}
@@ -258,6 +259,7 @@
       {% endif %}
       {% if orcamento.cliente.endereco_completo %}
       <div class="info-row"><span class="info-label">Endereço:</span><span class="info-value">{{ orcamento.cliente.endereco_completo }}</span></div>
+      {% endif %}
       {% endif %}
     </div>
     <div class="info-box" style="border-right:none">
@@ -440,7 +442,7 @@
 
   {# ── 10. Rodapé ── #}
   <div class="print-footer">
-    <span>Oficina Gest - Sistema de Gestão · <a href="https://lopsystem.com.br" target="_blank" rel="noopener" style="color:inherit">lopsystem.com.br</a></span>
+    <span>Oficina Gest - Sistema de Gestão · <a href="https://lopsystem.com.br" target="_blank" rel="noopener" style="color:inherit">lopsystem.com.br</a><br>Aviso de privacidade: <a href="{% url 'privacidade' %}" target="_blank" rel="noopener" style="color:inherit">{{ request.get_host }}{% url 'privacidade' %}</a></span>
     <span>ORC-{{ orcamento.numero }} · Emitido em: {{ orcamento.data_criacao|date:"d/m/Y" }}</span>
   </div>
 

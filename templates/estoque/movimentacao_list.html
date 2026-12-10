@@ -14,20 +14,64 @@
   </div>
 </div>
 <div class="card">
+  <div class="card-body pb-0">
+    <form method="get" class="row g-2 mb-3">
+      <div class="col-lg-3 col-md-6">
+        <input type="text" name="q" value="{{ busca }}" class="form-control"
+               placeholder="Buscar por peça, código ou NF..." aria-label="Buscar">
+      </div>
+      <div class="col-lg-2 col-md-6">
+        <select name="tipo" class="form-select" aria-label="Tipo">
+          <option value="">Todos os tipos</option>
+          {% for val, label in tipo_choices %}
+          <option value="{{ val }}" {% if tipo_atual == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-3 col-md-12">
+        <select name="fornecedor" class="form-select" aria-label="Fornecedor">
+          <option value="">Todos os fornecedores</option>
+          {% for f in fornecedores %}
+          <option value="{{ f.pk|stringformat:'d' }}" {% if fornecedor_filtro == f.pk %}selected{% endif %}>{{ f.nome }}{% if not f.ativo %} (inativo){% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-lg-2 col-6">
+        <div class="input-group">
+          <span class="input-group-text">De</span>
+          <input type="date" name="de" value="{{ data_de }}" class="form-control" title="Movimentações a partir de">
+        </div>
+      </div>
+      <div class="col-lg-2 col-6">
+        <div class="input-group">
+          <span class="input-group-text">Até</span>
+          <input type="date" name="ate" value="{{ data_ate }}" class="form-control" title="Movimentações até">
+        </div>
+      </div>
+      <div class="col-auto d-flex gap-2">
+        <button type="submit" class="btn btn-outline-primary">
+          <i class="bi bi-search"></i> Filtrar
+        </button>
+        <a href="{% url 'estoque:movimentacao_list' %}" class="btn btn-outline-secondary">Limpar</a>
+      </div>
+    </form>
+  </div>
   <div class="table-responsive">
     <table class="table table-hover mb-0">
       <thead class="table-light">
-        <tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Custo Unit.</th><th>NF</th><th>Usuário</th><th>Obs.</th></tr>
+        <tr><th>Data</th><th>Produto</th><th>Fornecedor</th><th>Tipo</th><th>Quantidade</th><th>Custo Unit.</th><th>NF</th><th>Usuário</th><th>Obs.</th>{% if pode_estornar %}<th></th>{% endif %}</tr>
       </thead>
       <tbody>
         {% for mov in movimentacoes %}
         <tr>
           <td><small>{{ mov.data|date:"d/m/Y H:i" }}</small></td>
           <td><a href="{% url 'estoque:detail' mov.produto.pk %}" class="text-decoration-none">{{ mov.produto.nome }}</a></td>
+          <td><small>{{ mov.fornecedor_exibido|default:"—" }}</small></td>
           <td>
-            <span class="badge {% if mov.tipo == 'entrada' or mov.tipo == 'devolucao' %}bg-success{% elif mov.tipo == 'saida' %}bg-danger{% else %}bg-secondary{% endif %}">
-              {{ mov.get_tipo_display }}
+            <span class="badge {% if mov.estorno_de_id %}bg-dark{% elif mov.tipo == 'entrada' or mov.tipo == 'devolucao' %}bg-success{% elif mov.tipo == 'saida' %}bg-danger{% else %}bg-secondary{% endif %}">
+              {{ mov.rotulo_tipo }}
             </span>
+            {% if mov.foi_estornada %}<span class="badge text-bg-light border">Estornada</span>{% endif %}
           </td>
           <td>
             <span class="fw-semibold {% if mov.tipo == 'saida' %}text-danger{% else %}text-success{% endif %}">
@@ -37,14 +81,71 @@
           <td>{{ mov.custo_unitario|currency }}</td>
           <td><small>{{ mov.nota_fiscal|default:"—" }}</small></td>
           <td>{{ mov.usuario|default:"—" }}</td>
-          <td><small class="text-muted">{{ mov.observacao|truncatechars:30 }}</small></td>
+          <td><small class="text-muted" title="{{ mov.observacao }}">{{ mov.observacao|truncatechars:30 }}</small></td>
+          {% if pode_estornar %}
+          <td class="text-end text-nowrap">
+            {% if mov.aceita_devolucao_ao_fornecedor %}
+            <a href="{% url 'devolucoes:fornecedor_da_compra' mov.pk %}" class="btn btn-sm btn-outline-secondary" title="Devolver ao fornecedor">
+              <i class="bi bi-truck"></i>
+            </a>
+            {% endif %}
+            {% if not mov.motivo_bloqueio_estorno %}
+            <button type="button" class="btn btn-sm btn-outline-danger" title="Estornar movimentação"
+                    data-bs-toggle="modal" data-bs-target="#modalEstornar"
+                    data-url="{% url 'estoque:movimentacao_estornar' mov.pk %}"
+                    data-descricao="{{ mov.rotulo_tipo }} de {{ mov.quantidade|floatformat:'-3' }} {{ mov.produto.get_unidade_display }} — {{ mov.produto.nome }}">
+              <i class="bi bi-arrow-counterclockwise"></i>
+            </button>
+            {% endif %}
+          </td>
+          {% endif %}
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="text-center text-muted py-4">Nenhuma movimentação registrada.</td></tr>
+        <tr><td colspan="10" class="text-center text-muted py-4">{% if tem_filtro %}Nenhuma movimentação encontrada com esses filtros.{% else %}Nenhuma movimentação registrada.{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% include 'includes/_paginacao.html' with rotulo='movimentações' classe='card-footer' %}
 </div>
+
+{% if pode_estornar %}
+<div class="modal fade" id="modalEstornar" tabindex="-1" aria-labelledby="modalEstornarTitulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" id="formEstornar">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalEstornarTitulo"><i class="bi bi-arrow-counterclockwise text-danger"></i> Estornar movimentação</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+        </div>
+        <div class="modal-body">
+          <p class="fw-semibold mb-2" id="estornoDescricao"></p>
+          <p class="small">Será criado o movimento inverso; o registro original continua no histórico. Se a compra foi lançada no Financeiro, corrija o lançamento lá também.</p>
+          <label class="form-label fw-semibold" for="motivoEstorno">Observação / motivo <span class="text-danger">*</span></label>
+          <textarea name="motivo" id="motivoEstorno" class="form-control" rows="2" required placeholder="Ex.: quantidade digitada errada"></textarea>
+          <small class="text-muted">Esta ação não pode ser desfeita.</small>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Voltar</button>
+          <button type="submit" class="btn btn-danger">Estornar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if pode_estornar %}
+<script>
+document.getElementById('modalEstornar').addEventListener('show.bs.modal', function (evento) {
+  var botao = evento.relatedTarget;
+  document.getElementById('formEstornar').action = botao.dataset.url;
+  document.getElementById('estornoDescricao').textContent = botao.dataset.descricao;
+  document.getElementById('motivoEstorno').value = '';
+});
+</script>
+{% endif %}
 {% endblock %}
