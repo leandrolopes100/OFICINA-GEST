@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load oficina_tags %}
+{% load oficina_tags l10n %}
 {% block title %}Relatório de Faturamento — {{ nome_mes }}/{{ ano }}{% endblock %}
 
 {% block extra_css %}
@@ -125,13 +125,69 @@
       {{ saldo_liquido|currency }}
     </span>
   </div>
-  {% if taxas_por_forma %}
-  <div class="mt-1 text-muted small">
-    {% for t in taxas_por_forma %}{{ t.forma_pagamento__nome|default:"Sem forma" }}: {{ t.total|currency }}{% if not forloop.last %} &middot; {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+{# ── Recebimentos por forma de pagamento ── #}
+<div class="card mb-3">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-wallet2"></i> Recebimentos por Forma de Pagamento</span>
+    <span class="text-muted small fw-normal">receitas recebidas em {{ nome_mes }}/{{ ano }}</span>
+  </div>
+  {% if recebimentos_por_forma %}
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Forma</th>
+          <th class="text-end">Qtd.</th>
+          <th class="text-end">Recebido</th>
+          <th style="min-width:160px">% do total</th>
+          <th class="text-end">Taxa</th>
+          <th class="text-end">Líquido</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in recebimentos_por_forma %}
+        <tr>
+          <td>{% if f.forma %}{{ f.forma }}{% else %}<span class="text-muted fst-italic">Não informada</span>{% endif %}</td>
+          <td class="text-end">{{ f.quantidade }}</td>
+          <td class="text-end fw-semibold">{{ f.valor|currency }}</td>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              <div class="progress flex-grow-1" style="height:6px" role="progressbar"
+                   aria-valuenow="{{ f.percentual|unlocalize }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar {% if f.forma %}bg-primary{% else %}bg-secondary{% endif %}"
+                     style="width:{{ f.percentual|unlocalize }}%"></div>
+              </div>
+              <span class="small text-nowrap" style="min-width:48px;text-align:right">{{ f.percentual }}%</span>
+            </div>
+          </td>
+          <td class="text-end small">
+            {% if f.taxa %}<span class="text-warning">{{ f.taxa|currency }}</span>{% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td class="text-end">{{ f.liquido|currency }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot class="table-light fw-semibold">
+        <tr>
+          <td>Total</td>
+          <td class="text-end">{{ qtd_recebimentos }}</td>
+          <td class="text-end">{{ rec_pagas|currency }}</td>
+          <td><span class="small text-muted">100%</span></td>
+          <td class="text-end">{{ total_taxas|currency }}</td>
+          <td class="text-end">{{ liquido_recebido|currency }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body text-center text-muted py-3">
+    <i class="bi bi-inbox"></i> Nenhum recebimento neste mês.
   </div>
   {% endif %}
 </div>
-{% endif %}
 
 {# ── Gráfico ── #}
 <div class="card mb-3">
@@ -212,6 +268,7 @@
       </tbody>
     </table>
   </div>
+  {% include 'includes/_paginacao.html' with rotulo='lançamentos' classe='card-footer' %}
 </div>
 
 {% endblock %}

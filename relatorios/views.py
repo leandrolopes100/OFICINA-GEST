@@ -123,10 +123,33 @@ def dashboard_data_api(request):
     return JsonResponse({'labels': labels, 'receitas': receitas, 'despesas': despesas})
 
 
+def recebimentos_por_forma(base_caixa, total_recebido):
+    linhas = []
+    agrupado = (
+        base_caixa.filter(tipo='receita')
+        .values('forma_pagamento__nome')
+        .annotate(quantidade=Count('id'), valor=Sum('valor'), taxa=Sum('valor_taxa'))
+        .order_by('-valor')
+    )
+    for grupo in agrupado:
+        percentual = (grupo['valor'] / total_recebido * 100).quantize(Decimal('0.1')) if total_recebido else Decimal('0')
+        linhas.append({
+            'forma': grupo['forma_pagamento__nome'],
+            'quantidade': grupo['quantidade'],
+            'valor': grupo['valor'],
+            'taxa': grupo['taxa'],
+            'liquido': grupo['valor'] - grupo['taxa'],
+            'percentual': percentual,
+        })
+    linhas.sort(key=lambda linha: linha['forma'] is None)
+    return linhas
+
+
 # [S-02] Relatórios financeiros restritos a admin e recepcionista
 class RelatorioFaturamentoView(RoleRequiredMixin, TemplateView):
     template_name = 'relatorios/faturamento.html'
     allowed_roles = ['admin', 'recepcionista']
+    paginate_by = 20
 
     def get_context_data(self, **kwargs):
         from financeiro.models import Lancamento
@@ -155,16 +178,9 @@ class RelatorioFaturamentoView(RoleRequiredMixin, TemplateView):
         rec_pendentes  = base_comp.filter(tipo='receita', status__in=['pendente', 'vencido']).aggregate(t=Sum('valor'))['t'] or Decimal('0')
         desp_pendentes = base_comp.filter(tipo='despesa', status__in=['pendente', 'vencido']).aggregate(t=Sum('valor'))['t'] or Decimal('0')
 
-        # Custo de taxas sobre receitas pagas
-        taxas_por_forma = list(
-            base_caixa
-            .filter(tipo='receita', valor_taxa__gt=0)
-            .values('forma_pagamento__nome')
-            .annotate(total=Sum('valor_taxa'))
-            .order_by('-total')
-        )
         total_taxas  = base_caixa.filter(tipo='receita').aggregate(t=Sum('valor_taxa'))['t'] or Decimal('0')
         saldo_liquido = saldo_realizado - total_taxas
+        por_forma = recebimentos_por_forma(base_caixa, rec_pagas)
 
         # Tabela: aplica filtros opcionais sobre base de competência
         qs = base_comp.select_related('forma_pagamento', 'ordem_servico')
@@ -173,6 +189,7 @@ class RelatorioFaturamentoView(RoleRequiredMixin, TemplateView):
         if status_filtro:
             qs = qs.filter(status=status_filtro)
         lancamentos = qs.order_by('-data_competencia', '-id')
+        page_obj = Paginator(lancamentos, self.paginate_by).get_page(self.request.GET.get('page'))
 
         # Gráfico diário — usa data_pagamento (mesmo critério dos KPIs)
         dias_no_mes = calendar.monthrange(ano, mes)[1]
@@ -195,7 +212,9 @@ class RelatorioFaturamentoView(RoleRequiredMixin, TemplateView):
                      'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 
         ctx.update({
-            'lancamentos':       lancamentos,
+            'lancamentos':       page_obj.object_list,
+            'page_obj':          page_obj,
+            'is_paginated':      page_obj.has_other_pages(),
             'rec_pagas':         rec_pagas,
             'rec_pendentes':     rec_pendentes,
             'desp_pagas':        desp_pagas,
@@ -203,11 +222,13 @@ class RelatorioFaturamentoView(RoleRequiredMixin, TemplateView):
             'saldo_realizado':   saldo_realizado,
             'total_taxas':       total_taxas,
             'saldo_liquido':     saldo_liquido,
-            'taxas_por_forma':   taxas_por_forma,
+            'recebimentos_por_forma': por_forma,
+            'qtd_recebimentos':  sum(linha['quantidade'] for linha in por_forma),
+            'liquido_recebido':  rec_pagas - total_taxas,
             'total_receitas':    rec_pagas + rec_pendentes,
             'total_despesas':    desp_pagas + desp_pendentes,
             'saldo':             (rec_pagas + rec_pendentes) - (desp_pagas + desp_pendentes),
-            'count_lancamentos': lancamentos.count(),
+            'count_lancamentos': page_obj.paginator.count,
             'chart_labels':      [str(d) for d in range(1, dias_no_mes + 1)],
             'chart_receitas':    [rec_dia[d]  for d in range(1, dias_no_mes + 1)],
             'chart_despesas':    [desp_dia[d] for d in range(1, dias_no_mes + 1)],

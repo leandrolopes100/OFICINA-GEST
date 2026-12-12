@@ -9,7 +9,7 @@ from django.urls import reverse
 from accounts.models import CustomUser
 from clientes.models import Cliente
 from estoque.models import Produto
-from financeiro.models import Lancamento
+from financeiro.models import FormaPagamento, Lancamento
 from orcamentos.models import TipoServico
 from ordens_servico.models import ItemOSPeca, ItemOSServico, OrdemServico
 from veiculos.models import Marca, Modelo, Veiculo
@@ -318,3 +318,96 @@ class PaginacaoLucroPorOSTests(CenarioLucroTestCase):
         aba = load_workbook(BytesIO(resposta.content))['Lucro por OS']
         self.assertEqual(aba['A31'].value, 'Total das OS')
         self.assertEqual(aba['D31'].value, '=SUM(D6:D30)')
+
+
+class PaginacaoFaturamentoTests(CenarioLucroTestCase):
+    def setUp(self):
+        for _ in range(25):
+            self.lancar('receita', '100.00')
+        self.client.force_login(self.admin)
+
+    def pagina(self, **params):
+        return self.client.get(reverse('relatorios:faturamento'), {'mes': 10, 'ano': 2026, 'tipo': 'receita', **params})
+
+    def test_vinte_por_pagina_e_kpis_de_todos_os_lancamentos(self):
+        primeira = self.pagina()
+        self.assertEqual(len(primeira.context['lancamentos']), 20)
+        self.assertEqual(primeira.context['count_lancamentos'], 25)
+        self.assertEqual(primeira.context['rec_pagas'], Decimal('2500.00'))
+        self.assertContains(primeira, 'Mostrando 1–20 de 25 lançamentos')
+        self.assertEqual(len(self.pagina(page=2).context['lancamentos']), 5)
+
+    def test_links_de_pagina_mantem_os_filtros(self):
+        self.assertContains(self.pagina(), 'href="?mes=10&amp;ano=2026&amp;tipo=receita&amp;page=2"')
+
+    def test_pagina_invalida_nao_quebra(self):
+        self.assertEqual(self.pagina(page='abc').context['page_obj'].number, 1)
+        self.assertEqual(self.pagina(page=99).context['page_obj'].number, 2)
+
+    def test_poucos_lancamentos_nao_mostram_paginacao(self):
+        resposta = self.client.get(reverse('relatorios:faturamento'), {'mes': 1, 'ano': 2020})
+        self.assertNotContains(resposta, 'aria-label="Paginação"')
+
+
+class RecebimentosPorFormaTests(CenarioLucroTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.pix = FormaPagamento.objects.create(nome='PIX', taxa=Decimal('0.30'))
+        cls.credito = FormaPagamento.objects.create(nome='Crédito', taxa=Decimal('2.20'))
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def receber(self, valor, forma, taxa='0', data=DIA, status='pago', tipo='receita'):
+        lancamento = self.lancar(tipo, valor, taxa=taxa, data=data, status=status)
+        lancamento.forma_pagamento = forma
+        lancamento.save()
+        return lancamento
+
+    def abrir(self, **params):
+        return self.client.get(reverse('relatorios:faturamento'), {'mes': 10, 'ano': 2026, **params})
+
+    def test_valores_percentuais_e_total_igual_ao_kpi(self):
+        self.receber('600.00', self.pix, taxa='1.80')
+        self.receber('300.00', self.pix, taxa='0.90')
+        self.receber('100.00', self.credito, taxa='2.20')
+        resposta = self.abrir()
+        linhas = resposta.context['recebimentos_por_forma']
+        self.assertEqual([l['forma'] for l in linhas], ['PIX', 'Crédito'])
+        pix, credito = linhas
+        self.assertEqual((pix['quantidade'], pix['valor'], pix['taxa'], pix['liquido']),
+                         (2, Decimal('900.00'), Decimal('2.70'), Decimal('897.30')))
+        self.assertEqual((pix['percentual'], credito['percentual']), (Decimal('90.0'), Decimal('10.0')))
+        self.assertEqual(sum(l['valor'] for l in linhas), resposta.context['rec_pagas'])
+        self.assertEqual(resposta.context['qtd_recebimentos'], 3)
+        self.assertEqual(resposta.context['liquido_recebido'], Decimal('995.10'))
+        self.assertContains(resposta, 'width:90.0%')
+        self.assertContains(resposta, '90,0%')
+
+    def test_sem_forma_aparece_como_nao_informada_por_ultimo(self):
+        self.receber('900.00', None)
+        self.receber('100.00', self.pix)
+        resposta = self.abrir()
+        linhas = resposta.context['recebimentos_por_forma']
+        self.assertEqual([l['forma'] for l in linhas], ['PIX', None])
+        self.assertEqual(linhas[1]['percentual'], Decimal('90.0'))
+        self.assertContains(resposta, 'Não informada')
+
+    def test_ignora_pendentes_despesas_e_outros_meses(self):
+        self.receber('100.00', self.pix)
+        self.receber('500.00', self.pix, status='pendente')
+        self.receber('700.00', self.credito, tipo='despesa')
+        self.receber('800.00', self.credito, data=DIA - timedelta(days=40))
+        linhas = self.abrir().context['recebimentos_por_forma']
+        self.assertEqual([(l['forma'], l['valor']) for l in linhas], [('PIX', Decimal('100.00'))])
+
+    def test_filtros_da_tabela_nao_mudam_o_card(self):
+        self.receber('100.00', self.pix)
+        resposta = self.abrir(tipo='despesa', status='pendente')
+        self.assertEqual(len(resposta.context['recebimentos_por_forma']), 1)
+
+    def test_mes_sem_recebimentos(self):
+        resposta = self.client.get(reverse('relatorios:faturamento'), {'mes': 1, 'ano': 2020})
+        self.assertEqual(resposta.context['recebimentos_por_forma'], [])
+        self.assertContains(resposta, 'Nenhum recebimento neste mês.')
