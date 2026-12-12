@@ -9,6 +9,29 @@
   </a>
 </div>
 <div class="card">
+  <div class="card-body pb-0">
+    <form method="get" class="row g-2 mb-3">
+      <div class="col-md-5">
+        <input type="text" name="q" value="{{ q }}" class="form-control"
+               placeholder="Buscar por nome ou descrição...">
+      </div>
+      <div class="col-auto">
+        <select name="status" class="form-select">
+          <option value=""         {% if not status_filtro %}selected{% endif %}>Todos</option>
+          <option value="ativos"   {% if status_filtro == 'ativos' %}selected{% endif %}>Ativos</option>
+          <option value="inativos" {% if status_filtro == 'inativos' %}selected{% endif %}>Inativos</option>
+        </select>
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-outline-primary">
+          <i class="bi bi-search"></i> Buscar
+        </button>
+        {% if q or status_filtro %}
+        <a href="{% url 'orcamentos:tipo_list' %}" class="btn btn-outline-secondary">Limpar</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
   <div class="table-responsive">
     <table class="table table-hover mb-0">
       <thead class="table-light">
@@ -35,10 +58,13 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="text-center text-muted py-4">Nenhum tipo de serviço cadastrado.</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">
+          {% if q or status_filtro %}Nenhum tipo de serviço encontrado com esses filtros.{% else %}Nenhum tipo de serviço cadastrado.{% endif %}
+        </td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% include 'includes/_paginacao.html' with rotulo='tipos de serviço' classe='card-footer' %}
 </div>
 {% endblock %}

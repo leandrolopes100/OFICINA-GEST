@@ -479,6 +479,25 @@ class TipoServicoListView(LoginRequiredMixin, ListView):
     model = TipoServico
     template_name = 'orcamentos/tipo_servico_list.html'
     context_object_name = 'tipos'
+    paginate_by = 20
+
+    def get_queryset(self):
+        qs = TipoServico.objects.order_by('nome')
+        q = self.request.GET.get('q', '').strip()
+        if q:
+            qs = qs.filter(Q(nome__icontains=q) | Q(descricao__icontains=q))
+        status = self.request.GET.get('status', '')
+        if status == 'ativos':
+            qs = qs.filter(ativo=True)
+        elif status == 'inativos':
+            qs = qs.filter(ativo=False)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['q'] = self.request.GET.get('q', '').strip()
+        ctx['status_filtro'] = self.request.GET.get('status', '')
+        return ctx
 
 
 class TipoServicoCreateView(LoginRequiredMixin, CreateView):

@@ -532,3 +532,39 @@ class CatalogoNoFormularioTests(BaseOrcamentoTestCase):
         self.assertNotContains(resposta, '<script>alert(1)')
         self.assertContains(resposta, r'\u003C/script\u003E\u003Cscript\u003Ealert(1)')
         self.assertContains(resposta, 'id="dados-produtos"')
+
+
+class ListaTiposServicoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = CustomUser.objects.create_user(username='recep-tipos', password='senha-forte-123', role='recepcionista')
+        for i in range(25):
+            TipoServico.objects.create(nome=f'Serviço {i:02d}', preco_padrao=Decimal('50'))
+        TipoServico.objects.create(nome='Alinhamento', descricao='Inclui balanceamento', ativo=False)
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def abrir(self, **params):
+        return self.client.get(reverse('orcamentos:tipo_list'), params)
+
+    def test_vinte_por_pagina(self):
+        primeira = self.abrir()
+        self.assertEqual(len(primeira.context['tipos']), 20)
+        self.assertContains(primeira, 'Mostrando 1–20 de 26 tipos de serviço')
+        self.assertEqual(len(self.abrir(page=2).context['tipos']), 6)
+
+    def test_busca_por_nome_e_descricao(self):
+        self.assertEqual([t.nome for t in self.abrir(q='alinha').context['tipos']], ['Alinhamento'])
+        self.assertEqual([t.nome for t in self.abrir(q='balanceamento').context['tipos']], ['Alinhamento'])
+
+    def test_filtro_de_status(self):
+        self.assertEqual(self.abrir(status='inativos').context['paginator'].count, 1)
+        self.assertEqual(self.abrir(status='ativos').context['paginator'].count, 25)
+        self.assertEqual(self.abrir(status='qualquer').context['paginator'].count, 26)
+
+    def test_links_de_pagina_mantem_os_filtros(self):
+        self.assertContains(self.abrir(q='Serviço', status='ativos'), 'href="?q=Servi%C3%A7o&amp;status=ativos&amp;page=2"')
+
+    def test_sem_resultado_mostra_mensagem_de_filtro(self):
+        self.assertContains(self.abrir(q='inexistente'), 'Nenhum tipo de serviço encontrado com esses filtros.')
