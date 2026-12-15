@@ -218,6 +218,20 @@ class OrdemServico(models.Model):
         return self.status in ('aberta', 'em_andamento', 'aguardando')
 
     @classmethod
+    def a_receber(cls):
+        from financeiro.models import Lancamento
+
+        receita_paga = Lancamento.objects.filter(ordem_servico_id=models.OuterRef('pk'), tipo='receita', status='pago')
+        return cls.objects.filter(status__in=('concluida', 'entregue')).exclude(
+            models.Exists(receita_paga)
+        ).exclude(abatimento_devolucoes__gt=0, total__lte=0)
+
+    @classmethod
+    def total_a_receber(cls):
+        totais = cls.a_receber().aggregate(valor=models.Sum('total'), quantidade=models.Count('pk'))
+        return totais['valor'] or Decimal('0'), totais['quantidade']
+
+    @classmethod
     def historico_do_veiculo(cls, veiculo):
         ordens = list(
             cls.objects.filter(veiculo=veiculo)

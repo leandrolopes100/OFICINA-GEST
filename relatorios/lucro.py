@@ -2,7 +2,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.db.models import Exists, OuterRef, Sum
+from django.db.models import Sum
 from django.utils import timezone
 
 from core.templatetags.oficina_tags import currency
@@ -10,7 +10,6 @@ from core.templatetags.oficina_tags import currency
 CATEGORIA_COMPRA_DE_PECAS = 'fornecedor'
 CATEGORIA_DEVOLUCAO = 'devolucao'
 CATEGORIA_RESSARCIMENTO = 'ressarcimento'
-STATUS_OS_A_RECEBER = ('concluida', 'entregue')
 ZERO = Decimal('0')
 
 
@@ -495,11 +494,5 @@ def calcular_lucro_do_mes(mes, ano):
         .values('categoria').annotate(total=Sum('valor')).order_by('-total')
     ]
 
-    receita_paga = Lancamento.objects.filter(ordem_servico_id=OuterRef('pk'), tipo='receita', status='pago')
-    a_receber = OrdemServico.objects.filter(status__in=STATUS_OS_A_RECEBER).exclude(
-        Exists(receita_paga)
-    ).exclude(abatimento_devolucoes__gt=0, total__lte=0)
-    totais_a_receber = a_receber.aggregate(total=Sum('total'))
-    resultado.qtd_a_receber = a_receber.count()
-    resultado.valor_a_receber = totais_a_receber['total'] or ZERO
+    resultado.valor_a_receber, resultado.qtd_a_receber = OrdemServico.total_a_receber()
     return resultado

@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.db import connection
 from django.test import TestCase
@@ -300,6 +301,75 @@ class TelaLucroPorDiaTests(CenarioLucroTestCase):
         self.assertEqual(origens, ['Ordens de serviço', 'Receitas avulsas', 'Receitas avulsas'])
         self.assertEqual(detalhe['I7'].value, 'sem custo de peça')
         self.assertEqual(detalhe['A9'].value, 'Total do mês')
+
+
+class CardLucroDeHojeTests(CenarioLucroTestCase):
+    def abrir_dashboard(self, hoje, usuario=None):
+        self.client.force_login(usuario or self.admin)
+        with patch('relatorios.views.timezone.localdate', return_value=hoje):
+            return self.client.get(reverse('relatorios:dashboard'))
+
+    def test_mostra_hoje_ontem_e_acumulado_com_link_para_o_dia(self):
+        self.lancar('receita', '260.00', ordem=self.criar_os(), taxa='7.80')
+        self.lancar('receita', '100.00', categoria='venda_peca', data=DIA - timedelta(days=1))
+        self.lancar('despesa', '50.00', categoria='aluguel')
+        resposta = self.abrir_dashboard(DIA)
+        self.assertEqual(resposta.context['lucro_hoje'].lucro, Decimal('172.20'))
+        self.assertEqual(resposta.context['lucro_ontem'].lucro, Decimal('100.00'))
+        self.assertContains(resposta, 'Lucro de Hoje · 15/10')
+        self.assertContains(resposta, 'R$ 172,20')
+        self.assertContains(resposta, 'Ordens de serviço R$ 172,20')
+        self.assertContains(resposta, 'R$ 272,20')
+        self.assertContains(resposta, 'R$ 222,20')
+        self.assertContains(resposta, 'bruto R$ 272,20 − despesas R$ 50,00')
+        self.assertNotContains(resposta, 'Lucro Bruto do Mês')
+        self.assertContains(resposta, f'{reverse("relatorios:lucro")}?mes=10&ano=2026&dia=2026-10-15#lucro-por-dia')
+
+    def test_dia_sem_movimento(self):
+        resposta = self.abrir_dashboard(DIA)
+        self.assertIsNone(resposta.context['lucro_hoje'])
+        self.assertContains(resposta, 'Nenhum recebimento nem devolução registrados hoje.')
+
+    def test_no_dia_primeiro_ontem_vem_do_mes_anterior(self):
+        self.lancar('receita', '100.00', categoria='servico', data=date(2026, 9, 30))
+        resposta = self.abrir_dashboard(date(2026, 10, 1))
+        self.assertEqual(resposta.context['lucro_ontem'].lucro, Decimal('100.00'))
+        self.assertEqual(resposta.context['lucro_mes'].lucro_bruto, Decimal('0'))
+
+    def test_so_admin_ve_o_card(self):
+        self.lancar('receita', '260.00', ordem=self.criar_os())
+        recepcao = CustomUser.objects.create_user(username='recepcao', password='senha-forte-123', role='recepcionista')
+        resposta = self.abrir_dashboard(DIA, recepcao)
+        self.assertNotContains(resposta, 'Lucro de Hoje')
+        self.assertNotIn('lucro_hoje', resposta.context)
+
+
+class KpiAReceberTests(CenarioLucroTestCase):
+    def test_recepcao_ve_o_valor_das_os_prontas_sem_pagamento_com_link_para_a_lista(self):
+        self.criar_os(status='concluida')
+        self.criar_os(status='entregue')
+        paga = self.criar_os(status='entregue')
+        self.lancar('receita', '260.00', ordem=paga)
+        self.criar_os(status='em_andamento')
+        recepcao = CustomUser.objects.create_user(username='recepcao', password='senha-forte-123', role='recepcionista')
+        self.client.force_login(recepcao)
+        resposta = self.client.get(reverse('relatorios:dashboard'))
+        self.assertEqual(resposta.context['valor_a_receber'], Decimal('520.00'))
+        self.assertEqual(resposta.context['qtd_a_receber'], 2)
+        self.assertContains(resposta, 'A Receber')
+        self.assertContains(resposta, '2 OS prontas sem pagamento')
+        self.assertContains(resposta, f'{reverse("ordens_servico:os_lista")}?sem_pagamento=1')
+        self.assertNotContains(resposta, 'Lucro do Mês')
+
+    def test_mesma_regra_no_dashboard_no_lucro_e_na_lista_de_os(self):
+        self.criar_os(status='concluida')
+        self.client.force_login(self.admin)
+        dashboard = self.client.get(reverse('relatorios:dashboard')).context
+        lista = self.client.get(reverse('ordens_servico:os_lista')).context
+        lucro = calcular_lucro_do_mes(10, 2026)
+        self.assertEqual(dashboard['qtd_a_receber'], lista['pendentes_pagamento'])
+        self.assertEqual(dashboard['qtd_a_receber'], lucro.qtd_a_receber)
+        self.assertEqual(dashboard['valor_a_receber'], lucro.valor_a_receber)
 
 
 class ExportarLucroExcelTests(CenarioLucroTestCase):

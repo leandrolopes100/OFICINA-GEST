@@ -128,8 +128,6 @@ class OrdemServicoListView(LoginRequiredMixin, ListView):
         return qs
 
     def get_context_data(self, **kwargs):
-        from financeiro.models import Lancamento
-
         ctx  = super().get_context_data(**kwargs)
         hoje = timezone.localdate()
 
@@ -154,13 +152,7 @@ class OrdemServicoListView(LoginRequiredMixin, ListView):
         ).count()
 
         # Contador global de OS finalizadas sem pagamento (independe dos filtros)
-        ctx['pendentes_pagamento'] = OrdemServico.objects.filter(
-            status__in=_STATUS_REQUER_PAGAMENTO,
-        ).exclude(
-            pk__in=Lancamento.objects.filter(
-                tipo='receita', status='pago'
-            ).values('ordem_servico_id')
-        ).exclude(abatimento_devolucoes__gt=0, total__lte=0).count()
+        ctx['pendentes_pagamento'] = OrdemServico.a_receber().count()
 
         return ctx
 

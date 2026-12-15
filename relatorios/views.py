@@ -54,9 +54,18 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             data_pagamento__month=mes_atual,
             data_pagamento__year=ano_atual,
         ).exclude(categoria='ressarcimento').aggregate(t=Sum('valor'))['t'] or Decimal('0')
+        ctx['valor_a_receber'], ctx['qtd_a_receber'] = OrdemServico.total_a_receber()
         if self.request.user.role == 'admin':
             from .lucro import calcular_lucro_do_mes
-            ctx['lucro_mes'] = calcular_lucro_do_mes(mes_atual, ano_atual)
+            lucro_mes = calcular_lucro_do_mes(mes_atual, ano_atual)
+            ontem = hoje - timedelta(days=1)
+            lucro_de_ontem = lucro_mes if ontem.month == mes_atual else calcular_lucro_do_mes(ontem.month, ontem.year)
+            ctx.update({
+                'lucro_mes': lucro_mes,
+                'lucro_hoje': lucro_mes.dia(hoje),
+                'lucro_ontem': lucro_de_ontem.dia(ontem),
+                'ontem': ontem,
+            })
 
         ctx['ordens_recentes'] = OrdemServico.objects.select_related(
             'cliente', 'veiculo'

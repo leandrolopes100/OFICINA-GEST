@@ -38,17 +38,46 @@
         <div class="kpi-foot">Ver relatório <i class="bi bi-arrow-right"></i></div>
       </a>
     </div>
-    {% if lucro_mes %}
+    <div class="col-6 col-md">
+      <a href="{% url 'ordens_servico:os_lista' %}?sem_pagamento=1" class="kpi-col" style="--kpi-cor:#d63384">
+        <div class="kpi-label"><i class="bi bi-hourglass-split"></i> A Receber</div>
+        <div class="kpi-value" style="font-size:1.5rem">{{ valor_a_receber|currency }}</div>
+        <div class="kpi-foot">{% if qtd_a_receber %}{{ qtd_a_receber }} OS pronta{{ qtd_a_receber|pluralize }} sem pagamento{% else %}Nenhuma OS pendente{% endif %} <i class="bi bi-arrow-right"></i></div>
+      </a>
+    </div>
+  </div>
+</div>
+
+{% if lucro_mes %}
+<div class="card kpi-strip mb-4">
+  <div class="row g-0">
+    <div class="col-12 col-md">
+      <a href="{% url 'relatorios:lucro' %}?mes={{ hoje.month }}&ano={{ hoje.year }}&dia={{ hoje|date:'Y-m-d' }}#lucro-por-dia" class="kpi-col" style="--kpi-cor:{% if lucro_hoje.lucro < 0 %}#dc3545{% else %}#198754{% endif %}">
+        <div class="kpi-label"><i class="bi bi-calendar-check"></i> Lucro de Hoje · {{ hoje|date:"d/m" }}</div>
+        <div class="kpi-value {% if lucro_hoje.lucro < 0 %}text-danger{% endif %}" style="font-size:1.5rem">{% if lucro_hoje %}{{ lucro_hoje.lucro|currency }}{% else %}{{ 0|currency }}{% endif %}</div>
+        <div class="kpi-sub">{% if lucro_hoje %}{% for parte in lucro_hoje.por_origem %}{{ parte.nome }} {{ parte.lucro|currency }}{% if not forloop.last %} · {% endif %}{% endfor %}{% if lucro_hoje.qtd_sem_custo %} · <span class="text-warning-emphasis">{{ lucro_hoje.qtd_sem_custo }} sem custo de peça</span>{% endif %}{% else %}Nenhum recebimento nem devolução registrados hoje.{% endif %}</div>
+        <div class="kpi-foot">{% if lucro_hoje.margem is not None %}Margem {{ lucro_hoje.margem|floatformat:1 }}% · {% endif %}Ver o dia <i class="bi bi-arrow-right"></i></div>
+      </a>
+    </div>
+    <div class="col-6 col-md">
+      <a href="{% url 'relatorios:lucro' %}?mes={{ ontem.month }}&ano={{ ontem.year }}&dia={{ ontem|date:'Y-m-d' }}#lucro-por-dia" class="kpi-col" style="--kpi-cor:{% if lucro_ontem.lucro < 0 %}#dc3545{% else %}#20c997{% endif %}">
+        <div class="kpi-label"><i class="bi bi-calendar-minus"></i> Lucro de Ontem · {{ ontem|date:"d/m" }}</div>
+        <div class="kpi-value {% if lucro_ontem.lucro < 0 %}text-danger{% endif %}" style="font-size:1.5rem">{% if lucro_ontem %}{{ lucro_ontem.lucro|currency }}{% else %}{{ 0|currency }}{% endif %}</div>
+        <div class="kpi-sub">{% if lucro_ontem %}recebido {{ lucro_ontem.recebido|currency }}{% else %}sem movimento{% endif %}</div>
+        <div class="kpi-foot">{% if lucro_ontem.margem is not None %}Margem {{ lucro_ontem.margem|floatformat:1 }}% · {% endif %}Ver o dia <i class="bi bi-arrow-right"></i></div>
+      </a>
+    </div>
     <div class="col-6 col-md">
       <a href="{% url 'relatorios:lucro' %}" class="kpi-col" style="--kpi-cor:{% if lucro_mes.lucro_liquido >= 0 %}#198754{% else %}#dc3545{% endif %}">
         <div class="kpi-label"><i class="bi bi-graph-up-arrow"></i> Lucro do Mês</div>
         <div class="kpi-value {% if lucro_mes.lucro_liquido < 0 %}text-danger{% endif %}" style="font-size:1.5rem">{{ lucro_mes.lucro_liquido|currency }}</div>
+        <div class="kpi-sub">bruto {{ lucro_mes.lucro_bruto|currency }} − despesas {{ lucro_mes.despesas|currency }}</div>
         <div class="kpi-foot">{% if lucro_mes.margem_liquida is not None %}Margem {{ lucro_mes.margem_liquida|floatformat:1 }}% · {% endif %}Ver detalhes <i class="bi bi-arrow-right"></i></div>
       </a>
     </div>
-    {% endif %}
   </div>
 </div>
+{% endif %}
 
 {% if aprovados_cliente_sem_os > 0 %}
 <div class="alert alert-success d-flex align-items-center mb-3">
