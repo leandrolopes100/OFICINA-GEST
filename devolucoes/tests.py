@@ -1,5 +1,6 @@
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from django.urls import reverse
 from django.utils import timezone
@@ -364,3 +365,60 @@ class DevolucaoFornecedorTests(BaseDevolucaoTestCase):
         self.assertEqual(
             self.client.get(reverse('devolucoes:fornecedor_da_compra', args=[self.compra.pk])).status_code, 403,
         )
+
+
+class LucroPorDiaComDevolucoesTests(BaseDevolucaoTestCase):
+    DIA = date(2026, 10, 15)
+
+    def venda_com_devolucao(self):
+        venda = self.vender([self.item(self.oleo, 2)])
+        devolucao = self.devolver(venda.itens.get())
+        Lancamento.objects.filter(venda_balcao=venda).update(data_pagamento=self.DIA, data_competencia=self.DIA)
+        DevolucaoPeca.objects.filter(pk=devolucao.pk).update(
+            data=datetime(2026, 10, 15, 23, 30, tzinfo=ZoneInfo('America/Sao_Paulo')),
+        )
+        return venda, devolucao
+
+    def test_reembolso_e_peca_que_voltou_formam_um_item_no_dia_local(self):
+        venda, devolucao = self.venda_com_devolucao()
+        lucro = calcular_lucro_do_mes(10, 2026)
+        [dia] = lucro.por_dia()
+        self.assertEqual(dia.data, self.DIA)
+        balcao, item_devolucao = dia.itens
+        self.assertEqual((balcao.origem, balcao.objeto, balcao.lucro), ('balcao', venda, Decimal('30.00')))
+        self.assertEqual(item_devolucao.origem, 'devolucao')
+        self.assertEqual(item_devolucao.objeto, devolucao)
+        self.assertEqual(item_devolucao.lancamento, devolucao.lancamento)
+        self.assertEqual(item_devolucao.recebido, Decimal('-45.00'))
+        self.assertEqual(item_devolucao.custo, Decimal('-30.00'))
+        self.assertEqual(item_devolucao.lucro, Decimal('-15.00'))
+        self.assertEqual(dia.efeito_devolucoes, Decimal('-15.00'))
+        self.assertEqual(dia.recebido, Decimal('90.00'))
+        self.assertEqual(dia.lucro, lucro.lucro_bruto)
+
+    def test_reembolso_em_outro_dia_fica_separado_e_a_soma_continua_certa(self):
+        _, devolucao = self.venda_com_devolucao()
+        Lancamento.objects.filter(pk=devolucao.lancamento_id).update(data_pagamento=self.DIA + timedelta(days=1))
+        lucro = calcular_lucro_do_mes(10, 2026)
+        primeiro, segundo = lucro.por_dia()
+        self.assertEqual(primeiro.efeito_devolucoes, Decimal('30.00'))
+        self.assertEqual(segundo.efeito_devolucoes, Decimal('-45.00'))
+        self.assertEqual(segundo.itens[0].objeto.pk, devolucao.lancamento_id)
+        self.assertEqual(primeiro.lucro + segundo.lucro, lucro.lucro_bruto)
+
+    def test_desfecho_do_fornecedor_entra_no_dia(self):
+        alfa = Fornecedor.objects.create(nome='Alfa Peças')
+        compra = MovimentacaoEstoque.objects.create(
+            produto=self.oleo, tipo='entrada', quantidade=Decimal('5'), custo_unitario=Decimal('30'), fornecedor=alfa,
+        )
+        envio = DevolucaoFornecedor.registrar_da_compra(
+            compra=compra, fornecedor=alfa, quantidade=Decimal('2'), motivo='Veio errada', usuario=self.recepcao,
+        )
+        envio.resolver(desfecho='credito', observacao='Resposta', usuario=self.recepcao, valor=Decimal('50'))
+        lucro = self.lucro_do_mes()
+        dia = lucro.dia(timezone.localdate())
+        [item] = dia.itens
+        self.assertEqual((item.origem, item.objeto, item.lucro), ('fornecedor', envio, Decimal('-10.00')))
+        self.assertEqual(dia.lucro, lucro.lucro_bruto)
+        self.assertEqual(dia.recebido, Decimal('0'))
+        self.assertIsNone(dia.margem)

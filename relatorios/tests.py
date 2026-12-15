@@ -199,6 +199,109 @@ class LucroDoMesTests(CenarioLucroTestCase):
         self.assertContains(resposta, 'Imprimir / PDF')
 
 
+class LucroPorDiaTests(CenarioLucroTestCase):
+    def test_cada_dia_separado_por_origem_com_acumulado(self):
+        ordem = self.criar_os()
+        self.lancar('receita', '260.00', ordem=ordem, taxa='7.80')
+        self.lancar('receita', '100.00', categoria='venda_peca', taxa='2.00', data=DIA + timedelta(days=1))
+        primeiro, segundo = calcular_lucro_do_mes(10, 2026).por_dia()
+
+        self.assertEqual(primeiro.data, DIA)
+        self.assertEqual(primeiro.lucro_os, Decimal('172.20'))
+        self.assertEqual(primeiro.lucro, Decimal('172.20'))
+        self.assertEqual(primeiro.recebido, Decimal('260.00'))
+        self.assertEqual(primeiro.margem, Decimal('66.2'))
+        self.assertEqual(primeiro.itens[0].objeto, ordem)
+        self.assertEqual(primeiro.acumulado, Decimal('172.20'))
+
+        self.assertEqual(segundo.data, DIA + timedelta(days=1))
+        self.assertEqual(segundo.lucro_avulsas, Decimal('98.00'))
+        self.assertEqual(segundo.qtd_sem_custo, 1)
+        self.assertEqual(segundo.lucro_os, Decimal('0'))
+        self.assertEqual(segundo.acumulado, Decimal('270.20'))
+        self.assertEqual(
+            [(parte['nome'], parte['quantidade'], parte['lucro']) for parte in segundo.por_origem()],
+            [('Receitas avulsas', 1, Decimal('98.00'))],
+        )
+
+    def test_despesas_da_oficina_ficam_fora_do_dia(self):
+        self.montar_cenario()
+        lucro = calcular_lucro_do_mes(10, 2026)
+        [dia] = lucro.por_dia()
+        self.assertEqual(dia.lucro, lucro.lucro_bruto)
+        self.assertNotEqual(dia.lucro, lucro.lucro_liquido)
+        self.assertEqual({item.origem for item in dia.itens}, {'os', 'avulsa'})
+
+    def test_soma_dos_dias_bate_com_o_lucro_bruto_do_mes(self):
+        self.montar_cenario()
+        for dias_depois, valor in ((3, '150.00'), (9, '80.00')):
+            self.lancar('receita', valor, ordem=self.criar_os(), taxa='1.50', data=DIA + timedelta(days=dias_depois))
+        self.lancar('receita', '40.00', categoria='servico', data=DIA + timedelta(days=9))
+        lucro = calcular_lucro_do_mes(10, 2026)
+        dias = lucro.por_dia()
+        self.assertEqual(len(dias), 3)
+        self.assertEqual(sum((dia.lucro for dia in dias), Decimal('0')), lucro.lucro_bruto)
+        self.assertEqual(dias[-1].acumulado, lucro.lucro_bruto)
+        self.assertEqual(sum(len(dia.itens) for dia in dias), len(lucro.itens_do_dia))
+
+    def test_dia_sem_movimento(self):
+        self.montar_cenario()
+        lucro = calcular_lucro_do_mes(10, 2026)
+        self.assertIsNone(lucro.dia(DIA + timedelta(days=1)))
+        self.assertEqual(lucro.dia(DIA).data, DIA)
+        self.assertEqual(calcular_lucro_do_mes(1, 2020).por_dia(), [])
+
+
+class TelaLucroPorDiaTests(CenarioLucroTestCase):
+    def abrir(self, **params):
+        self.client.force_login(self.admin)
+        return self.client.get(reverse('relatorios:lucro'), {'mes': 10, 'ano': 2026, **params})
+
+    def test_secao_mostra_dias_origens_e_detalhe_com_links(self):
+        ordem = self.montar_cenario()
+        avulsa = Lancamento.objects.get(categoria='venda_peca')
+        resposta = self.abrir()
+        self.assertContains(resposta, 'Lucro por dia')
+        self.assertEqual([dia.data for dia in resposta.context['dias']], [DIA])
+        self.assertContains(resposta, 'id="detalhe-2026-10-15"')
+        self.assertContains(resposta, reverse('ordens_servico:os_detalhe', args=[ordem.pk]))
+        self.assertContains(resposta, reverse('financeiro:update', args=[avulsa.pk]))
+        self.assertContains(resposta, 'sem custo de peça')
+        self.assertContains(resposta, '<th class="text-end">Avulsas</th>', html=False)
+        self.assertNotContains(resposta, '<th class="text-end">Balcão</th>', html=False)
+        self.assertContains(resposta, 'class="collapse"')
+
+    def test_parametro_dia_abre_o_detalhe(self):
+        self.montar_cenario()
+        self.assertContains(self.abrir(dia='2026-10-15'), 'class="collapse show"')
+        self.assertNotContains(self.abrir(dia='lixo'), 'class="collapse show"')
+
+    def test_mes_sem_movimento_nao_mostra_a_secao(self):
+        resposta = self.abrir(mes=1, ano=2020)
+        self.assertNotContains(resposta, 'Lucro por dia')
+
+    def test_excel_tem_abas_por_dia_que_batem_com_o_calculo(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+
+        self.montar_cenario()
+        self.lancar('receita', '40.00', categoria='servico', data=DIA + timedelta(days=2))
+        self.client.force_login(self.admin)
+        resposta = self.client.get(reverse('relatorios:lucro_excel'), {'mes': 10, 'ano': 2026})
+        livro = load_workbook(BytesIO(resposta.content))
+        por_dia = livro['Por dia']
+        self.assertEqual(por_dia['A6'].value.date(), DIA)
+        self.assertAlmostEqual(por_dia['G6'].value, 272.20, places=2)
+        self.assertAlmostEqual(por_dia['I7'].value, 312.20, places=2)
+        self.assertEqual(por_dia['A8'].value, 'Total do mês')
+        self.assertEqual(por_dia['G8'].value, '=SUM(G6:G7)')
+        detalhe = livro['Detalhe por dia']
+        origens = [detalhe.cell(row=linha, column=2).value for linha in range(6, 9)]
+        self.assertEqual(origens, ['Ordens de serviço', 'Receitas avulsas', 'Receitas avulsas'])
+        self.assertEqual(detalhe['I7'].value, 'sem custo de peça')
+        self.assertEqual(detalhe['A9'].value, 'Total do mês')
+
+
 class ExportarLucroExcelTests(CenarioLucroTestCase):
     def baixar(self, usuario=None, **params):
         from io import BytesIO
@@ -218,7 +321,7 @@ class ExportarLucroExcelTests(CenarioLucroTestCase):
             resposta['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
         self.assertEqual(resposta['Content-Disposition'], 'attachment; filename="lucratividade_2026-10.xlsx"')
-        self.assertEqual(livro.sheetnames, ['Resumo', 'Lucro por OS', 'Avisos'])
+        self.assertEqual(livro.sheetnames, ['Resumo', 'Lucro por OS', 'Por dia', 'Detalhe por dia', 'Avisos'])
         resumo = self.valores(livro['Resumo'])
         self.assertEqual(resumo['Faturamento'], 360.0)
         self.assertEqual(resumo['(−) Custo das peças'], -80.0)
@@ -297,8 +400,9 @@ class PaginacaoLucroPorOSTests(CenarioLucroTestCase):
         self.assertContains(primeira, '6.500,00')
         segunda = self.pagina(page=2)
         self.assertEqual(len(segunda.context['page_obj']), 5)
-        self.assertContains(segunda, f'OS-{self.ordens[-1].numero}')
-        self.assertNotContains(segunda, f'>OS-{self.ordens[0].numero}<')
+        tabela_os = segunda.content.decode().split('Lucro por OS', 1)[1]
+        self.assertIn(f'OS-{self.ordens[-1].numero}', tabela_os)
+        self.assertNotIn(f'>OS-{self.ordens[0].numero}<', tabela_os)
 
     def test_links_de_pagina_mantem_mes_ano_e_ordem(self):
         self.assertContains(self.pagina(), 'href="?mes=10&amp;ano=2026&amp;ordem=data&amp;page=2"')

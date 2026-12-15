@@ -1,0 +1,127 @@
+{% load oficina_tags %}
+<div class="card mb-3" id="lucro-por-dia">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-calendar3"></i> Lucro por dia <span class="badge bg-secondary-subtle text-secondary-emphasis fw-normal ms-1">{{ dias|length }} dia{{ dias|length|pluralize }}</span></span>
+    <span class="text-muted small fw-normal">lucro bruto de cada dia · as despesas da oficina entram só no total do mês</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table mb-0 align-middle tabela-os tabela-dias">
+      <thead>
+        <tr>
+          <th>Dia</th>
+          {% if 'os' in lucro.origens_no_mes %}<th class="text-end">OS</th>{% endif %}
+          {% if 'balcao' in lucro.origens_no_mes %}<th class="text-end">Balcão</th>{% endif %}
+          {% if 'avulsa' in lucro.origens_no_mes %}<th class="text-end">Avulsas</th>{% endif %}
+          {% if lucro.tem_devolucoes_no_mes %}<th class="text-end">Devoluções</th>{% endif %}
+          <th class="text-end">Recebido</th>
+          <th class="text-end">Lucro do dia</th>
+          <th class="text-end">Margem</th>
+          <th class="text-end">Acumulado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for dia in dias %}
+        {% with chave=dia.data|date:"Y-m-d" %}
+        <tr class="linha-dia{% if dia.lucro < 0 %} table-danger{% endif %}{% if dia.data != dia_aberto %} collapsed{% endif %}" role="button" tabindex="0"
+            data-bs-toggle="collapse" data-bs-target="#detalhe-{{ chave }}" aria-expanded="{% if dia.data == dia_aberto %}true{% else %}false{% endif %}" aria-controls="detalhe-{{ chave }}">
+          <td class="valor">
+            <i class="bi bi-chevron-right seta-dia nao-imprimir"></i>
+            <span class="fw-semibold">{{ dia.data|date:"d/m" }}</span>
+            <span class="text-muted small">{{ dia.data|date:"D" }}</span>
+            {% if dia.qtd_sem_custo %}<span class="badge text-bg-warning ms-1" title="Receitas lançadas sem custo de peça">{{ dia.qtd_sem_custo }} sem custo</span>{% endif %}
+          </td>
+          {% if 'os' in lucro.origens_no_mes %}
+          <td class="valor text-end">{% if dia.qtd_os %}{{ dia.lucro_os|currency }}<div class="text-muted small">{{ dia.qtd_os }} OS</div>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          {% endif %}
+          {% if 'balcao' in lucro.origens_no_mes %}
+          <td class="valor text-end">{% if dia.qtd_balcao %}{{ dia.lucro_balcao|currency }}<div class="text-muted small">{{ dia.qtd_balcao }} venda{{ dia.qtd_balcao|pluralize }}</div>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          {% endif %}
+          {% if 'avulsa' in lucro.origens_no_mes %}
+          <td class="valor text-end">{% if dia.qtd_avulsas %}{{ dia.lucro_avulsas|currency }}<div class="text-muted small">{{ dia.qtd_avulsas }} lançamento{{ dia.qtd_avulsas|pluralize }}</div>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          {% endif %}
+          {% if lucro.tem_devolucoes_no_mes %}
+          <td class="valor text-end {% if dia.efeito_devolucoes < 0 %}text-danger{% endif %}">{% if dia.qtd_devolucoes %}{{ dia.efeito_devolucoes|currency }}<div class="text-muted small">{{ dia.qtd_devolucoes }} registro{{ dia.qtd_devolucoes|pluralize }}</div>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          {% endif %}
+          <td class="valor text-end">{{ dia.recebido|currency }}</td>
+          <td class="text-end">
+            <div class="d-flex align-items-center justify-content-end gap-2">
+              <div class="barra-dia" aria-hidden="true"><span class="{% if dia.lucro < 0 %}negativa{% endif %}" style="width: {{ dia.barra|stringformat:'s' }}%"></span></div>
+              <span class="valor fw-bold {% if dia.lucro < 0 %}text-danger{% else %}text-success{% endif %}">{{ dia.lucro|currency }}</span>
+            </div>
+          </td>
+          <td class="valor text-end">{% if dia.margem is not None %}{{ dia.margem|floatformat:1 }}%{% else %}—{% endif %}</td>
+          <td class="valor text-end {% if dia.acumulado < 0 %}text-danger{% endif %}">{{ dia.acumulado|currency }}</td>
+        </tr>
+        <tr class="linha-detalhe">
+          <td colspan="9">
+            <div id="detalhe-{{ chave }}" class="collapse{% if dia.data == dia_aberto %} show{% endif %}">
+              <div class="detalhe-dia">
+                <table class="table table-sm mb-0 align-middle">
+                  <thead>
+                    <tr>
+                      <th>Origem</th>
+                      <th>Item</th>
+                      <th class="text-end">Entrada</th>
+                      <th class="text-end">Peças</th>
+                      <th class="text-end">Taxa</th>
+                      <th class="text-end">Lucro</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for item in dia.itens %}
+                    <tr>
+                      <td><span class="badge origem-{{ item.origem }}">{{ item.nome_origem }}</span></td>
+                      <td>
+                        {% if item.origem == 'os' %}
+                        <a href="{% url 'ordens_servico:os_detalhe' item.objeto.pk %}" class="fw-semibold text-decoration-none">{{ item.titulo }}</a>
+                        {% elif item.origem == 'balcao' %}
+                        <a href="{% url 'vendas:detalhe' item.objeto.pk %}" class="fw-semibold text-decoration-none">{{ item.titulo }}</a>
+                        {% elif item.eh_devolucao_de_peca and item.objeto.item_os_id %}
+                        <a href="{% url 'ordens_servico:os_detalhe' item.objeto.item_os.ordem_servico_id %}" class="fw-semibold text-decoration-none">{{ item.titulo }}</a>
+                        {% elif item.eh_devolucao_de_peca %}
+                        <a href="{% url 'vendas:detalhe' item.objeto.item_venda.venda_id %}" class="fw-semibold text-decoration-none">{{ item.titulo }}</a>
+                        {% elif item.origem == 'avulsa' %}
+                        <a href="{% url 'financeiro:update' item.lancamento.pk %}" class="fw-semibold text-decoration-none">{{ item.titulo }}</a>
+                        {% elif item.origem == 'fornecedor' %}
+                        <a href="{% url 'devolucoes:fornecedor_lista' %}" class="fw-semibold text-decoration-none">{{ item.titulo }}</a>
+                        {% else %}
+                        <span class="fw-semibold">{{ item.titulo }}</span>
+                        {% endif %}
+                        {% for aviso in item.observacoes %}<span class="badge {% if aviso == 'peça abaixo do custo' %}text-bg-danger{% else %}text-bg-warning{% endif %} ms-1">{{ aviso }}</span>{% endfor %}
+                        <div class="text-muted small">{{ item.detalhe }}</div>
+                      </td>
+                      <td class="valor text-end {% if item.recebido < 0 %}text-danger{% endif %}">{% if item.recebido %}{{ item.recebido|currency }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                      <td class="valor text-end {% if item.custo > 0 %}text-danger{% elif item.custo < 0 %}text-success{% endif %}">{% if item.custo %}{{ item.custo|currency }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                      <td class="valor text-end text-danger">{% if item.taxa %}{{ item.taxa|currency }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                      <td class="valor text-end fw-bold {% if item.lucro < 0 %}text-danger{% else %}text-success{% endif %}">{{ item.lucro|currency }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </td>
+        </tr>
+        {% endwith %}
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>Total do mês</td>
+          {% if 'os' in lucro.origens_no_mes %}<td class="valor text-end">{{ lucro.totais_por_origem.os|currency }}</td>{% endif %}
+          {% if 'balcao' in lucro.origens_no_mes %}<td class="valor text-end">{{ lucro.totais_por_origem.balcao|currency }}</td>{% endif %}
+          {% if 'avulsa' in lucro.origens_no_mes %}<td class="valor text-end">{{ lucro.totais_por_origem.avulsa|currency }}</td>{% endif %}
+          {% if lucro.tem_devolucoes_no_mes %}<td class="valor text-end">{{ lucro.totais_por_origem.devolucoes|currency }}</td>{% endif %}
+          <td class="valor text-end">{{ lucro.faturamento|currency }}</td>
+          <td class="valor text-end {% if lucro.lucro_bruto < 0 %}text-danger{% else %}text-success{% endif %}">{{ lucro.lucro_bruto|currency }}</td>
+          <td class="valor text-end">{% if lucro.margem_bruta is not None %}{{ lucro.margem_bruta|floatformat:1 }}%{% else %}—{% endif %}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  <div class="card-footer small text-muted">
+    <i class="bi bi-info-circle"></i> Clique num dia para ver cada OS, venda, receita e devolução. Devolução: a entrada é o reembolso (negativo) e as peças que voltaram ao estoque aparecem em verde, porque devolvem o custo.
+    {% if lucro.despesas %}Despesas da oficina no mês: {{ lucro.despesas|currency }}, lucro líquido {{ lucro.lucro_liquido|currency }}.{% endif %}
+  </div>
+</div>

@@ -378,6 +378,13 @@ class LucroDoMesMixin(RoleRequiredMixin):
         }
 
 
+def _data_iso(valor):
+    try:
+        return date.fromisoformat(valor or '')
+    except ValueError:
+        return None
+
+
 class RelatorioLucroView(LucroDoMesMixin, TemplateView):
     template_name = 'relatorios/lucro.html'
     paginate_by = 20
@@ -388,6 +395,8 @@ class RelatorioLucroView(LucroDoMesMixin, TemplateView):
         mes, ano = ctx['mes'], ctx['ano']
         page_obj = Paginator(ctx['lucro'].linhas, self.paginate_by).get_page(self.request.GET.get('page'))
         ctx.update({
+            'dias': ctx['lucro'].por_dia(),
+            'dia_aberto': _data_iso(self.request.GET.get('dia')),
             'page_obj': page_obj,
             'is_paginated': page_obj.has_other_pages(),
             'prev_mes': mes - 1 if mes > 1 else 12,

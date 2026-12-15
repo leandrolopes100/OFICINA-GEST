@@ -200,6 +200,99 @@ def _aba_lucro_por_os(livro, lucro, contexto):
         aba.column_dimensions[coluna].width = largura
 
 
+def _formatar_linha(aba, linha, formatos):
+    for coluna, formato in formatos.items():
+        aba.cell(row=linha, column=coluna).number_format = formato
+
+
+def _linha_de_total(aba, linha, total_colunas):
+    for coluna in range(1, total_colunas + 1):
+        celula = aba.cell(row=linha, column=coluna)
+        celula.font = FONTE_NEGRITO
+        celula.fill = PREENCHIMENTO_SUBTOTAL
+        celula.border = BORDA_SUPERIOR
+
+
+def _aba_por_dia(livro, dias, contexto):
+    aba = livro.create_sheet('Por dia')
+    _cabecalho_do_relatorio(aba, 'Lucro por dia (despesas da oficina só no total do mês)', contexto)
+    titulos = ['Dia', 'OS', 'Vendas balcão', 'Receitas avulsas', 'Devoluções', 'Recebido', 'Lucro do dia',
+               'Margem', 'Acumulado']
+    linha_cabecalho = 5
+    _linha_de_cabecalho(aba, linha_cabecalho, titulos)
+    formatos = {1: FORMATO_DATA, 8: FORMATO_PERCENTUAL, **{coluna: FORMATO_REAIS for coluna in (2, 3, 4, 5, 6, 7, 9)}}
+
+    linha = linha_cabecalho
+    for dia in dias:
+        linha += 1
+        valores = [
+            dia.data, float(dia.lucro_os), float(dia.lucro_balcao), float(dia.lucro_avulsas),
+            float(dia.efeito_devolucoes), float(dia.recebido), float(dia.lucro), _percentual(dia.margem),
+            float(dia.acumulado),
+        ]
+        for coluna, valor in enumerate(valores, start=1):
+            aba.cell(row=linha, column=coluna, value=valor)
+        _formatar_linha(aba, linha, formatos)
+        aba.cell(row=linha, column=7).font = Font(bold=True, color=COR_VERMELHA if dia.lucro < 0 else COR_VERDE)
+
+    primeira, ultima = linha_cabecalho + 1, linha
+    linha += 1
+    aba.cell(row=linha, column=1, value='Total do mês')
+    for coluna in range(2, 8):
+        letra = get_column_letter(coluna)
+        aba.cell(row=linha, column=coluna, value=f'=SUM({letra}{primeira}:{letra}{ultima})')
+    aba.cell(row=linha, column=8, value=f'=IF(F{linha}=0,"",G{linha}/F{linha})')
+    _formatar_linha(aba, linha, {coluna: formato for coluna, formato in formatos.items() if coluna != 1})
+    _linha_de_total(aba, linha, len(titulos))
+
+    aba.auto_filter.ref = f'A{linha_cabecalho}:{get_column_letter(len(titulos))}{ultima}'
+    aba.freeze_panes = f'B{linha_cabecalho + 1}'
+    for coluna, largura in zip('ABCDEFGHI', (12, 15, 15, 16, 15, 15, 15, 10, 15)):
+        aba.column_dimensions[coluna].width = largura
+
+
+def _aba_detalhe_por_dia(livro, dias, contexto):
+    aba = livro.create_sheet('Detalhe por dia')
+    _cabecalho_do_relatorio(aba, 'Detalhe do lucro por dia', contexto)
+    titulos = ['Dia', 'Origem', 'Item', 'Detalhe', 'Entrada', 'Peças', 'Taxa', 'Lucro', 'Observação']
+    linha_cabecalho = 5
+    _linha_de_cabecalho(aba, linha_cabecalho, titulos)
+    for coluna in (2, 3, 4, 9):
+        aba.cell(row=linha_cabecalho, column=coluna).alignment = Alignment(horizontal='left', vertical='center')
+    formatos = {1: FORMATO_DATA, **{coluna: FORMATO_REAIS for coluna in (5, 6, 7, 8)}}
+
+    linha = linha_cabecalho
+    for dia in dias:
+        for item in dia.itens:
+            linha += 1
+            valores = [
+                dia.data, item.nome_origem, item.titulo, item.detalhe, float(item.recebido), float(item.custo),
+                float(item.taxa), float(item.lucro), ', '.join(item.observacoes),
+            ]
+            for coluna, valor in enumerate(valores, start=1):
+                aba.cell(row=linha, column=coluna, value=valor)
+            _formatar_linha(aba, linha, formatos)
+            aba.cell(row=linha, column=8).font = Font(bold=True, color=COR_VERMELHA if item.lucro < 0 else COR_VERDE)
+
+    primeira, ultima = linha_cabecalho + 1, linha
+    linha += 1
+    aba.cell(row=linha, column=1, value='Total do mês')
+    for coluna in (5, 6, 7, 8):
+        letra = get_column_letter(coluna)
+        aba.cell(row=linha, column=coluna, value=f'=SUM({letra}{primeira}:{letra}{ultima})')
+    _formatar_linha(aba, linha, {coluna: FORMATO_REAIS for coluna in (5, 6, 7, 8)})
+    _linha_de_total(aba, linha, len(titulos))
+    aba.cell(row=linha + 2, column=1, value=(
+        'Devoluções: a entrada é o reembolso ao cliente (negativo); peças que voltaram ao estoque aparecem '
+        'com custo negativo, porque devolvem o custo. Devolução a fornecedor: o lucro é o que foi recuperado ou perdido.'
+    )).font = FONTE_SUBTITULO
+
+    aba.auto_filter.ref = f'A{linha_cabecalho}:{get_column_letter(len(titulos))}{ultima}'
+    aba.freeze_panes = f'A{linha_cabecalho + 1}'
+    for coluna, largura in zip('ABCDEFGHI', (12, 22, 42, 46, 14, 14, 12, 14, 26)):
+        aba.column_dimensions[coluna].width = largura
+
+
 def _aba_avisos(livro, lucro, contexto):
     avisos = []
     if lucro.qtd_receitas_sem_os:
@@ -227,6 +320,10 @@ def gerar_planilha_lucro(lucro, contexto):
     livro = Workbook()
     _aba_resumo(livro, lucro, contexto)
     _aba_lucro_por_os(livro, lucro, contexto)
+    dias = lucro.por_dia()
+    if dias:
+        _aba_por_dia(livro, dias, contexto)
+        _aba_detalhe_por_dia(livro, dias, contexto)
     _aba_avisos(livro, lucro, contexto)
     livro.properties.title = f'Lucratividade {contexto["nome_mes"]}/{contexto["ano"]}'
     livro.properties.creator = 'Oficina Gest'
