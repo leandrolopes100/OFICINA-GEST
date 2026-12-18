@@ -3,6 +3,7 @@
 {% block title %}Relatório de Faturamento — {{ nome_mes }}/{{ ano }}{% endblock %}
 
 {% block extra_css %}
+{% include 'relatorios/_estilos_relatorio.html' %}
 <style>
   .nav-mes .btn { min-width: 34px; }
 </style>
@@ -130,19 +131,36 @@
 
 {# ── Recebimentos por forma de pagamento ── #}
 <div class="card mb-3">
-  <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
     <span><i class="bi bi-wallet2"></i> Recebimentos por Forma de Pagamento</span>
-    <span class="text-muted small fw-normal">receitas recebidas em {{ nome_mes }}/{{ ano }}</span>
+    <span class="text-muted small fw-normal">de {{ rec_pagas|currency }} recebidos em {{ nome_mes }}/{{ ano }}</span>
   </div>
   {% if recebimentos_por_forma %}
+  <div class="card-body pb-3">
+    <div class="composicao-barra" role="img"
+         aria-label="{% for f in recebimentos_por_forma %}{{ f.forma|default:'Não informada' }}: {{ f.valor|currency }} ({{ f.percentual }}%){% if not forloop.last %}; {% endif %}{% endfor %}">
+      {% for f in recebimentos_por_forma %}
+      <div class="composicao-parte{% if f.texto_escuro %} texto-escuro{% endif %}"
+           style="--peso: {{ f.percentual|unlocalize }}; --cor: {{ f.cor }}"
+           title="{{ f.forma|default:'Não informada' }}: {{ f.valor|currency }} ({{ f.percentual }}%)">
+        {% if f.percentual >= 8 %}{{ f.percentual|floatformat:0 }}%{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <div class="composicao-legenda">
+      {% for f in recebimentos_por_forma %}
+      <span style="--cor: {{ f.cor }}"><span class="amostra"></span>{{ f.forma|default:"Não informada" }} <strong>{{ f.valor|currency }}</strong> <span class="text-muted">({{ f.percentual }}%)</span></span>
+      {% endfor %}
+    </div>
+  </div>
   <div class="table-responsive">
-    <table class="table table-sm mb-0 align-middle">
-      <thead class="table-light">
+    <table class="table tabela-os align-middle mb-0">
+      <thead>
         <tr>
           <th>Forma</th>
           <th class="text-end">Qtd.</th>
           <th class="text-end">Recebido</th>
-          <th style="min-width:160px">% do total</th>
+          <th class="text-end">% do total</th>
           <th class="text-end">Taxa</th>
           <th class="text-end">Líquido</th>
         </tr>
@@ -150,34 +168,31 @@
       <tbody>
         {% for f in recebimentos_por_forma %}
         <tr>
-          <td>{% if f.forma %}{{ f.forma }}{% else %}<span class="text-muted fst-italic">Não informada</span>{% endif %}</td>
-          <td class="text-end">{{ f.quantidade }}</td>
-          <td class="text-end fw-semibold">{{ f.valor|currency }}</td>
           <td>
-            <div class="d-flex align-items-center gap-2">
-              <div class="progress flex-grow-1" style="height:6px" role="progressbar"
-                   aria-valuenow="{{ f.percentual|unlocalize }}" aria-valuemin="0" aria-valuemax="100">
-                <div class="progress-bar {% if f.forma %}bg-primary{% else %}bg-secondary{% endif %}"
-                     style="width:{{ f.percentual|unlocalize }}%"></div>
-              </div>
-              <span class="small text-nowrap" style="min-width:48px;text-align:right">{{ f.percentual }}%</span>
-            </div>
+            <span class="forma-nome" style="--cor: {{ f.cor }}">
+              <span class="forma-amostra"></span>
+              <i class="bi {{ f.icone }}"></i>
+              {% if f.forma %}<span class="fw-semibold">{{ f.forma }}</span>{% else %}<span class="text-muted fst-italic">Não informada</span>{% endif %}
+            </span>
           </td>
-          <td class="text-end small">
-            {% if f.taxa %}<span class="text-warning">{{ f.taxa|currency }}</span>{% else %}<span class="text-muted">—</span>{% endif %}
+          <td class="valor text-end">{{ f.quantidade }}</td>
+          <td class="valor text-end fw-semibold">{{ f.valor|currency }}</td>
+          <td class="valor text-end text-muted">{{ f.percentual }}%</td>
+          <td class="valor text-end">
+            {% if f.taxa %}<span class="text-warning">− {{ f.taxa|currency }}</span>{% else %}<span class="text-muted">—</span>{% endif %}
           </td>
-          <td class="text-end">{{ f.liquido|currency }}</td>
+          <td class="valor text-end fw-semibold text-success">{{ f.liquido|currency }}</td>
         </tr>
         {% endfor %}
       </tbody>
-      <tfoot class="table-light fw-semibold">
+      <tfoot>
         <tr>
           <td>Total</td>
-          <td class="text-end">{{ qtd_recebimentos }}</td>
-          <td class="text-end">{{ rec_pagas|currency }}</td>
-          <td><span class="small text-muted">100%</span></td>
-          <td class="text-end">{{ total_taxas|currency }}</td>
-          <td class="text-end">{{ liquido_recebido|currency }}</td>
+          <td class="valor text-end">{{ qtd_recebimentos }}</td>
+          <td class="valor text-end">{{ rec_pagas|currency }}</td>
+          <td class="valor text-end">100%</td>
+          <td class="valor text-end">{% if total_taxas %}− {{ total_taxas|currency }}{% else %}—{% endif %}</td>
+          <td class="valor text-end text-success">{{ liquido_recebido|currency }}</td>
         </tr>
       </tfoot>
     </table>
@@ -235,7 +250,13 @@
             {% endif %}
           </td>
           <td><small class="text-muted">{{ l.get_categoria_display }}</small></td>
-          <td><small>{{ l.forma_pagamento|default:"—" }}</small></td>
+          <td class="small text-nowrap">
+            {% if l.forma_pagamento %}
+            <span class="forma-nome" style="--cor: {{ l.forma_pagamento.aparencia.cor }}">
+              <span class="forma-amostra"></span>{{ l.forma_pagamento }}
+            </span>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
           <td>
             <span class="badge {% if l.tipo == 'receita' %}bg-success{% else %}bg-danger{% endif %}">
               {{ l.get_tipo_display }}

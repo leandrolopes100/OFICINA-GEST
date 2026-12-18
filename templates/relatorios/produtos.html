@@ -1,0 +1,357 @@
+{% extends 'base.html' %}
+{% load oficina_tags l10n %}
+{% block title %}Relatório de Produtos — {{ rotulo_periodo }}{% endblock %}
+
+{% block extra_css %}
+{% include 'relatorios/_estilos_relatorio.html' %}
+<style>
+  .nav-mes .btn { min-width: 34px; }
+  .tabela-os thead th a { color: inherit; text-decoration: none; white-space: nowrap; }
+  .tabela-os thead th a:hover { color: #0d6efd; }
+  .tabela-os thead th.ordenada { color: #0d6efd; }
+  .posicao { width: 2.5rem; color: #adb5bd; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .produto-codigo { font-size: .75rem; color: #8a919b; }
+  .categoria-amostra { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--cor); margin-right: .3rem; }
+  .barra-participacao { width: 56px; height: 6px; background: #f1f3f5; border-radius: 3px; overflow: hidden; flex-shrink: 0; }
+  .barra-participacao span { display: block; height: 100%; background: #198754; border-radius: 3px; }
+  .resumo-bloco { padding: 1rem 1.25rem; }
+  .resumo-bloco + .resumo-bloco { border-left: 1px solid #eef0f2; }
+  .resumo-valor { font-size: 1.35rem; font-weight: 700; color: #212529; font-variant-numeric: tabular-nums; }
+  @media (max-width: 767.98px) { .resumo-bloco + .resumo-bloco { border-left: none; border-top: 1px solid #eef0f2; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="cabecalho-impressao">
+  <div>
+    <div class="marca-sistema" style="color:#1a1a2e">OFICINA<span class="marca-destaque">GEST</span></div>
+    <div class="fw-bold fs-5 mt-1">Relatório de Produtos — {{ rotulo_periodo }}</div>
+    <div class="small text-muted">{% if origem == 'os' %}Só ordens de serviço{% elif origem == 'balcao' %}Só venda balcão{% else %}OS e balcão{% endif %}{% if nome_categoria %} · categoria {{ nome_categoria }}{% endif %}{% if busca %} · busca "{{ busca }}"{% endif %}</div>
+  </div>
+  <div class="text-muted small text-end">Emitido em {{ emitido_em|date:"d/m/Y \à\s H:i" }}<br>por {{ emitido_por }}</div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 nao-imprimir">
+  <h4 class="mb-0 fw-bold">
+    <i class="bi bi-box-seam text-primary"></i> Relatório de Produtos
+  </h4>
+  <div class="d-flex align-items-center gap-2 nav-mes flex-wrap">
+    <a href="{% url 'relatorios:produtos_excel' %}{% querystring page=None imprimir=None %}" class="btn btn-outline-success btn-sm">
+      <i class="bi bi-file-earmark-excel"></i> Exportar Excel
+    </a>
+    <a href="{% querystring imprimir=1 page=None %}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm me-2">
+      <i class="bi bi-printer"></i> Imprimir / PDF
+    </a>
+    <a href="{% querystring mes=prev_mes ano=prev_ano page=None %}" class="btn btn-outline-secondary btn-sm" aria-label="Período anterior"><i class="bi bi-chevron-left"></i></a>
+    <span class="fw-semibold px-1">{{ rotulo_periodo }}</span>
+    <a href="{% querystring mes=next_mes ano=next_ano page=None %}" class="btn btn-outline-secondary btn-sm" aria-label="Próximo período"><i class="bi bi-chevron-right"></i></a>
+  </div>
+</div>
+
+<div class="card mb-3 nao-imprimir">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-end">
+      <input type="hidden" name="mes" value="{{ mes|unlocalize }}">
+      <input type="hidden" name="ano" value="{{ ano|unlocalize }}">
+      <input type="hidden" name="ordem" value="{{ ordem }}">
+      <div class="col-6 col-md-auto">
+        <label class="form-label small fw-semibold mb-1" for="filtro-periodo">Período</label>
+        <select name="periodo" id="filtro-periodo" class="form-select form-select-sm">
+          {% for valor, nome in periodos.items %}
+          <option value="{{ valor }}" {% if periodo == valor %}selected{% endif %}>{{ nome }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-auto">
+        <label class="form-label small fw-semibold mb-1" for="filtro-origem">Origem</label>
+        <select name="origem" id="filtro-origem" class="form-select form-select-sm">
+          <option value="" {% if not origem %}selected{% endif %}>OS e balcão</option>
+          <option value="os" {% if origem == 'os' %}selected{% endif %}>Só ordens de serviço</option>
+          <option value="balcao" {% if origem == 'balcao' %}selected{% endif %}>Só venda balcão</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-auto">
+        <label class="form-label small fw-semibold mb-1" for="filtro-categoria">Categoria</label>
+        <select name="categoria" id="filtro-categoria" class="form-select form-select-sm">
+          <option value="">Todas</option>
+          {% for item in categorias %}
+          <option value="{{ item.pk|unlocalize }}" {% if categoria == item.pk|stringformat:'s' %}selected{% endif %}>{{ item.nome }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md">
+        <label class="form-label small fw-semibold mb-1" for="filtro-busca">Produto</label>
+        <input type="search" name="q" id="filtro-busca" value="{{ busca }}" class="form-control form-control-sm" placeholder="Nome ou código" maxlength="100">
+      </div>
+      <div class="col-12 col-md-auto">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i> Filtrar</button>
+        <a href="?mes={{ mes|unlocalize }}&ano={{ ano|unlocalize }}&periodo={{ periodo }}" class="btn btn-outline-secondary btn-sm">Limpar</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card kpi-strip mb-3">
+  <div class="row g-0">
+    <div class="col-6 col-md-3">
+      <div class="kpi-col" style="--kpi-cor:#0d6efd">
+        <div class="kpi-label"><i class="bi bi-cash-coin"></i> Receita com peças</div>
+        <div class="kpi-value text-primary">{{ relatorio.receita_liquida|currency }}</div>
+        <div class="kpi-sub">{% if relatorio.desconto or relatorio.devolvido %}já sem descontos e devoluções{% else %}recebido no período{% endif %}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-col" style="--kpi-cor:#dc3545">
+        <div class="kpi-label"><i class="bi bi-box-seam"></i> Custo das peças</div>
+        <div class="kpi-value text-danger">{{ relatorio.custo_liquido|currency }}</div>
+        <div class="kpi-sub">custo de compra do que saiu</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-col" style="--kpi-cor:{% if relatorio.lucro >= 0 %}#198754{% else %}#dc3545{% endif %}">
+        <div class="kpi-label"><i class="bi bi-graph-up"></i> Lucro com peças</div>
+        <div class="kpi-value {% if relatorio.lucro >= 0 %}text-success{% else %}text-danger{% endif %}">{{ relatorio.lucro|currency }}</div>
+        <div class="kpi-sub">{% if relatorio.margem is not None %}margem {{ relatorio.margem|floatformat:1 }}%{% else %}—{% endif %}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-col" style="--kpi-cor:#6f42c1">
+        <div class="kpi-label"><i class="bi bi-receipt"></i> Vendas com peças</div>
+        <div class="kpi-value" style="color:#6f42c1">{{ relatorio.qtd_vendas }}</div>
+        <div class="kpi-sub">{{ relatorio.qtd_produtos }} produto{{ relatorio.qtd_produtos|pluralize }} diferente{{ relatorio.qtd_produtos|pluralize }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if relatorio.qtd_custo_estimado or relatorio.qtd_abaixo_do_custo %}
+<div class="alert alert-warning small">
+  <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill"></i> Atenção ao ler os números</div>
+  <ul class="mb-0 ps-3">
+    {% if relatorio.qtd_abaixo_do_custo %}<li>{{ relatorio.qtd_abaixo_do_custo }} ite{{ relatorio.qtd_abaixo_do_custo|pluralize:"m,ns" }} vendido{{ relatorio.qtd_abaixo_do_custo|pluralize }} abaixo do custo — o produto está marcado na tabela.</li>{% endif %}
+    {% if relatorio.qtd_custo_estimado %}<li>{{ relatorio.qtd_custo_estimado }} peça{{ relatorio.qtd_custo_estimado|pluralize }} de OS sem custo registrado na época: usado o custo atual do cadastro.</li>{% endif %}
+  </ul>
+</div>
+{% endif %}
+
+{% if categorias_resumo %}
+<div class="card mb-3">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-tags"></i> Por categoria</span>
+    <span class="text-muted small fw-normal">participação na receita com peças</span>
+  </div>
+  <div class="card-body pb-3">
+    <div class="composicao-barra" role="img"
+         aria-label="{% for grupo in categorias_resumo %}{{ grupo.nome }}: {{ grupo.receita|currency }} ({{ grupo.percentual }}%){% if not forloop.last %}; {% endif %}{% endfor %}">
+      {% for grupo in categorias_resumo %}{% if grupo.percentual > 0 %}
+      <div class="composicao-parte{% if grupo.texto_escuro %} texto-escuro{% endif %}"
+           style="--peso: {{ grupo.percentual|unlocalize }}; --cor: {{ grupo.cor }}"
+           title="{{ grupo.nome }}: {{ grupo.receita|currency }} ({{ grupo.percentual }}%)">
+        {% if grupo.percentual >= 8 %}{{ grupo.percentual|floatformat:0 }}%{% endif %}
+      </div>
+      {% endif %}{% endfor %}
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table tabela-os align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Categoria</th>
+          <th class="text-end">Produtos</th>
+          <th class="text-end">Receita</th>
+          <th class="text-end">Custo</th>
+          <th class="text-end">Lucro</th>
+          <th class="text-end">Margem</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for grupo in categorias_resumo %}
+        <tr>
+          <td>
+            <span class="forma-nome" style="--cor: {{ grupo.cor }}"><span class="forma-amostra"></span>
+              {% if grupo.categoria_id %}
+              <a href="{% querystring categoria=grupo.categoria_id page=None %}" class="text-reset fw-semibold text-decoration-none">{{ grupo.nome }}</a>
+              {% else %}<span class="text-muted fst-italic">{{ grupo.nome }}</span>{% endif %}
+            </span>
+            <div class="d-md-none small mt-1">
+              <span class="text-nowrap fw-semibold {% if grupo.lucro < 0 %}text-danger{% else %}text-success{% endif %}">Lucro {{ grupo.lucro|currency }}</span>
+              {% if grupo.margem is not None %}<span class="text-nowrap text-muted">· {{ grupo.margem|floatformat:1 }}%</span>{% endif %}
+            </div>
+          </td>
+          <td class="valor text-end">{{ grupo.produtos }}</td>
+          <td class="valor text-end">{{ grupo.receita|currency }}</td>
+          <td class="valor text-end text-danger">{{ grupo.custo|currency }}</td>
+          <td class="valor text-end fw-semibold {% if grupo.lucro < 0 %}text-danger{% else %}text-success{% endif %}">{{ grupo.lucro|currency }}</td>
+          <td class="valor text-end">{% if grupo.margem is not None %}{{ grupo.margem|floatformat:1 }}%{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card mb-3">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-trophy"></i> Ranking de produtos <span class="badge bg-secondary-subtle text-secondary-emphasis fw-normal ms-1">{{ relatorio.qtd_produtos }}</span></span>
+    <span class="text-muted small fw-normal nao-imprimir">clique no nome para ver cada venda · clique no título da coluna para ordenar</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover tabela-os align-middle mb-0">
+      <thead>
+        <tr>
+          <th class="posicao">#</th>
+          <th>Produto</th>
+          <th class="text-end {% if ordem == 'quantidade' %}ordenada{% endif %}"><a href="{% querystring ordem='quantidade' page=None %}">Qtd. {% if ordem == 'quantidade' %}<i class="bi bi-sort-down"></i>{% endif %}</a></th>
+          <th class="text-end {% if ordem == 'vendas' %}ordenada{% endif %}"><a href="{% querystring ordem='vendas' page=None %}">Vendas {% if ordem == 'vendas' %}<i class="bi bi-sort-down"></i>{% endif %}</a></th>
+          <th class="text-end {% if ordem == 'receita' %}ordenada{% endif %}"><a href="{% querystring ordem='receita' page=None %}">Receita {% if ordem == 'receita' %}<i class="bi bi-sort-down"></i>{% endif %}</a></th>
+          <th class="text-end {% if ordem == 'custo' %}ordenada{% endif %}"><a href="{% querystring ordem='custo' page=None %}">Custo {% if ordem == 'custo' %}<i class="bi bi-sort-down"></i>{% endif %}</a></th>
+          <th class="text-end {% if ordem == 'lucro' %}ordenada{% endif %}"><a href="{% querystring ordem='lucro' page=None %}">Lucro {% if ordem == 'lucro' %}<i class="bi bi-sort-down"></i>{% endif %}</a></th>
+          <th class="text-end {% if ordem == 'margem' %}ordenada{% endif %}"><a href="{% querystring ordem='margem' page=None %}">Margem {% if ordem == 'margem' %}<i class="bi bi-sort-down"></i>{% endif %}</a></th>
+          <th>% do lucro</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for linha in page_obj %}
+        <tr class="{% if linha.lucro < 0 %}table-danger{% endif %}">
+          <td class="posicao">{{ forloop.counter0|add:posicao_inicial }}</td>
+          <td>
+            <a href="{% url 'relatorios:produto_detalhe' linha.produto.pk %}{% querystring page=None imprimir=None %}" class="fw-semibold text-decoration-none">{{ linha.produto.nome }}</a>
+            {% if linha.qtd_abaixo_do_custo %}<span class="badge text-bg-danger ms-1" title="{{ linha.qtd_abaixo_do_custo }} venda{{ linha.qtd_abaixo_do_custo|pluralize }} com preço menor que o custo">abaixo do custo</span>{% endif %}
+            {% if linha.custo_estimado %}<span class="badge text-bg-warning ms-1" title="Peça de OS sem custo registrado na época">custo estimado</span>{% endif %}
+            <div class="produto-codigo">
+              {{ linha.produto.codigo }}
+              {% if linha.produto.categoria %} · <span class="categoria-amostra" style="--cor: {{ linha.cor_categoria }}"></span>{{ linha.produto.categoria.nome }}{% endif %}
+            </div>
+            <div class="d-md-none small mt-1">
+              <span class="text-nowrap fw-semibold {% if linha.lucro < 0 %}text-danger{% else %}text-success{% endif %}">{{ linha.lucro|currency }}</span>
+              {% if linha.margem is not None %}<span class="text-nowrap text-muted">· {{ linha.margem|floatformat:1 }}%</span>{% endif %}
+            </div>
+          </td>
+          <td class="valor text-end">
+            {{ linha.quantidade_liquida|floatformat:"-3" }} <span class="text-muted small">{{ linha.produto.unidade }}</span>
+            {% if linha.quantidade_devolvida %}<div class="text-muted small">{{ linha.quantidade_devolvida|floatformat:"-3" }} devolvida{{ linha.quantidade_devolvida|pluralize }}</div>{% endif %}
+          </td>
+          <td class="valor text-end">{{ linha.qtd_vendas }}</td>
+          <td class="valor text-end">
+            {{ linha.receita_liquida|currency }}
+            {% if linha.desconto %}<div class="text-muted small" title="Parte do desconto da OS/venda que coube a este produto">− {{ linha.desconto|currency }} desc.</div>{% endif %}
+          </td>
+          <td class="valor text-end text-danger">{{ linha.custo_liquido|currency }}</td>
+          <td class="valor text-end fw-bold {% if linha.lucro < 0 %}text-danger{% else %}text-success{% endif %}">{{ linha.lucro|currency }}</td>
+          <td class="valor text-end">{% if linha.margem is not None %}{{ linha.margem|floatformat:1 }}%{% else %}—{% endif %}</td>
+          <td>
+            {% if linha.participacao is not None and linha.participacao > 0 %}
+            <div class="d-flex align-items-center gap-2">
+              <div class="barra-participacao"><span style="width: {{ linha.participacao|unlocalize }}%"></span></div>
+              <span class="small text-muted">{{ linha.participacao|floatformat:1 }}%</span>
+            </div>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="text-center text-muted py-4">
+          <i class="bi bi-inbox"></i>
+          {% if filtrando %}Nenhum produto vendido em {{ rotulo_periodo }} com esses filtros.{% else %}Nenhum produto vendido em {{ rotulo_periodo }}.{% endif %}
+        </td></tr>
+        {% endfor %}
+      </tbody>
+      {% if relatorio.qtd_produtos %}
+      <tfoot>
+        <tr>
+          <td colspan="3">Total{% if is_paginated %} <span class="fw-normal text-muted small">(todas as páginas)</span>{% endif %}</td>
+          <td class="valor text-end">{{ relatorio.qtd_vendas }}</td>
+          <td class="valor text-end">{{ relatorio.receita_liquida|currency }}</td>
+          <td class="valor text-end text-danger">{{ relatorio.custo_liquido|currency }}</td>
+          <td class="valor text-end {% if relatorio.lucro < 0 %}text-danger{% else %}text-success{% endif %}">{{ relatorio.lucro|currency }}</td>
+          <td class="valor text-end">{% if relatorio.margem is not None %}{{ relatorio.margem|floatformat:1 }}%{% else %}—{% endif %}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+  <div class="nao-imprimir">
+    {% include 'includes/_paginacao.html' with rotulo='produtos' classe='card-footer' %}
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-boxes"></i> Estoque hoje</span>
+    <span class="text-muted small fw-normal">situação atual{% if categoria or busca %} dos produtos filtrados{% endif %} — não depende do período nem da origem</span>
+  </div>
+  <div class="row g-0 border-bottom">
+    <div class="col-md-4 resumo-bloco">
+      <div class="kpi-label mb-1"><i class="bi bi-safe"></i> Valor em estoque</div>
+      <div class="resumo-valor">{{ estoque.valor_total|currency }}</div>
+      <div class="text-muted small">pelo custo de compra</div>
+    </div>
+    <div class="col-md-4 resumo-bloco">
+      <div class="kpi-label mb-1"><i class="bi bi-hourglass-bottom"></i> Parado há {{ dias_parado }}+ dias</div>
+      <div class="resumo-valor {% if estoque.valor_parado %}text-warning-emphasis{% endif %}">{{ estoque.valor_parado|currency }}</div>
+      <div class="text-muted small">{{ estoque.parados|length }} produto{{ estoque.parados|length|pluralize }} sem vender</div>
+    </div>
+    <div class="col-md-4 resumo-bloco">
+      <div class="kpi-label mb-1"><i class="bi bi-exclamation-octagon"></i> Pode faltar</div>
+      <div class="resumo-valor {% if estoque.pode_faltar %}text-danger{% endif %}">{{ estoque.pode_faltar|length }}</div>
+      <div class="text-muted small">vendem e estão no mínimo ou abaixo</div>
+    </div>
+  </div>
+  <div class="row g-0">
+    <div class="col-lg-6 border-end">
+      <div class="px-3 pt-3 pb-1 fw-semibold small"><i class="bi bi-exclamation-octagon text-danger"></i> Pode faltar <span class="text-muted fw-normal">— ritmo dos últimos {{ dias_ritmo }} dias</span></div>
+      <div class="table-responsive">
+        <table class="table tabela-os align-middle mb-0">
+          <thead><tr><th>Produto</th><th class="text-end">Estoque</th><th class="text-end d-none d-sm-table-cell">Saída {{ dias_ritmo }}d</th><th class="text-end">Dura</th></tr></thead>
+          <tbody>
+            {% for linha in estoque.pode_faltar|slice:":10" %}
+            <tr>
+              <td><a href="{% url 'estoque:detail' linha.produto.pk %}" class="fw-semibold text-decoration-none">{{ linha.produto.nome }}</a><div class="produto-codigo">{{ linha.produto.codigo }}<span class="d-sm-none"> · saíram {{ linha.saida_no_ritmo|floatformat:"-3" }} em {{ dias_ritmo }}d</span></div></td>
+              <td class="valor text-end">{{ linha.produto.estoque_atual|floatformat:"-3" }} <span class="text-muted small">/ mín. {{ linha.produto.estoque_minimo|floatformat:"-3" }}</span></td>
+              <td class="valor text-end d-none d-sm-table-cell">{{ linha.saida_no_ritmo|floatformat:"-3" }} {{ linha.produto.unidade }}</td>
+              <td class="valor text-end fw-semibold {% if linha.dias_de_cobertura < 15 %}text-danger{% endif %}">{% if linha.dias_de_cobertura == 0 %}zerado{% else %}~{{ linha.dias_de_cobertura }} dia{{ linha.dias_de_cobertura|pluralize }}{% endif %}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted py-3"><i class="bi bi-check-circle text-success"></i> Nenhum produto que vende está no mínimo.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if estoque.pode_faltar|length > 10 %}<div class="px-3 py-2 small text-muted">e mais {{ estoque.pode_faltar|length|add:"-10" }} — <a href="{% url 'estoque:alertas' %}">ver todos em Alertas de Estoque</a></div>{% endif %}
+    </div>
+    <div class="col-lg-6">
+      <div class="px-3 pt-3 pb-1 fw-semibold small"><i class="bi bi-hourglass-bottom text-warning"></i> Parados há {{ dias_parado }}+ dias <span class="text-muted fw-normal">— maior valor parado primeiro</span></div>
+      <div class="table-responsive">
+        <table class="table tabela-os align-middle mb-0">
+          <thead><tr><th>Produto</th><th class="text-end d-none d-sm-table-cell">Estoque</th><th class="text-end">Valor parado</th><th class="text-end">Última venda</th></tr></thead>
+          <tbody>
+            {% for linha in estoque.parados|slice:":10" %}
+            <tr>
+              <td><a href="{% url 'estoque:detail' linha.produto.pk %}" class="fw-semibold text-decoration-none">{{ linha.produto.nome }}</a><div class="produto-codigo">{{ linha.produto.codigo }}<span class="d-sm-none"> · {{ linha.produto.estoque_atual|floatformat:"-3" }} {{ linha.produto.unidade }} em estoque</span></div></td>
+              <td class="valor text-end d-none d-sm-table-cell">{{ linha.produto.estoque_atual|floatformat:"-3" }} {{ linha.produto.unidade }}</td>
+              <td class="valor text-end fw-semibold">{{ linha.valor|currency }}</td>
+              <td class="valor text-end text-muted small">{% if linha.ultima_venda %}{{ linha.ultima_venda|date:"d/m/Y" }}<div>há {{ linha.dias_sem_vender }} dias</div>{% else %}nunca vendido{% endif %}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted py-3"><i class="bi bi-check-circle text-success"></i> Nenhum produto parado há {{ dias_parado }} dias ou mais.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if estoque.parados|length > 10 %}<div class="px-3 py-2 small text-muted">e mais {{ estoque.parados|length|add:"-10" }} produtos parados.</div>{% endif %}
+    </div>
+  </div>
+</div>
+
+<p class="text-muted small mb-4">
+  <i class="bi bi-info-circle"></i>
+  Entra o que foi <strong>pago</strong> no período, pela data do pagamento — o mesmo critério da Lucratividade. O desconto de cada OS ou venda é dividido entre os itens pelo valor de cada um. Devoluções contam na data em que aconteceram. Taxas de cartão não entram por produto.
+</p>
+{% endblock %}
+
+{% block extra_js %}
+{% if imprimir %}
+<script>window.addEventListener('load', function () { window.print(); });</script>
+{% endif %}
+{% endblock %}

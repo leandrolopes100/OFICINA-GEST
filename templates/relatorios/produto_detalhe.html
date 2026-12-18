@@ -1,0 +1,222 @@
+{% extends 'base.html' %}
+{% load oficina_tags l10n %}
+{% block title %}{{ produto.nome }} — Relatório de Produtos{% endblock %}
+
+{% block extra_css %}
+{% include 'relatorios/_estilos_relatorio.html' %}
+<style>
+  .nav-mes .btn { min-width: 34px; }
+  .produto-codigo { font-size: .8rem; color: #8a919b; }
+  .ficha dt { font-weight: 500; color: #6c757d; }
+  .ficha dd { font-variant-numeric: tabular-nums; }
+  .linha-devolucao > td { background: #fdf3f4; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="cabecalho-impressao">
+  <div>
+    <div class="marca-sistema" style="color:#1a1a2e">OFICINA<span class="marca-destaque">GEST</span></div>
+    <div class="fw-bold fs-5 mt-1">{{ produto.nome }} — {{ rotulo_periodo }}</div>
+    <div class="small text-muted">{{ produto.codigo }}{% if origem == 'os' %} · só ordens de serviço{% elif origem == 'balcao' %} · só venda balcão{% endif %}</div>
+  </div>
+  <div class="text-muted small text-end">Emitido em {{ emitido_em|date:"d/m/Y \à\s H:i" }}<br>por {{ emitido_por }}</div>
+</div>
+
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2 nao-imprimir">
+  <div>
+    <a href="{% url 'relatorios:produtos' %}{% querystring %}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Relatório de Produtos</a>
+    <h4 class="mb-0 fw-bold mt-1"><i class="bi bi-box-seam text-primary"></i> {{ produto.nome }}</h4>
+    <div class="produto-codigo">
+      {{ produto.codigo }}{% if produto.categoria %} · {{ produto.categoria.nome }}{% endif %}
+      {% if not produto.ativo %}<span class="badge text-bg-secondary ms-1">inativo</span>{% endif %}
+    </div>
+  </div>
+  <div class="d-flex align-items-center gap-2 nav-mes flex-wrap">
+    <a href="{% url 'estoque:detail' produto.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-box-arrow-up-right"></i> Ficha no estoque</a>
+    <button type="button" class="btn btn-outline-primary btn-sm me-2" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir / PDF</button>
+    <a href="{% querystring mes=prev_mes ano=prev_ano %}" class="btn btn-outline-secondary btn-sm" aria-label="Período anterior"><i class="bi bi-chevron-left"></i></a>
+    <span class="fw-semibold px-1">{{ rotulo_periodo }}</span>
+    <a href="{% querystring mes=next_mes ano=next_ano %}" class="btn btn-outline-secondary btn-sm" aria-label="Próximo período"><i class="bi bi-chevron-right"></i></a>
+  </div>
+</div>
+
+<div class="card mb-3 nao-imprimir">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-end">
+      <input type="hidden" name="mes" value="{{ mes|unlocalize }}">
+      <input type="hidden" name="ano" value="{{ ano|unlocalize }}">
+      {% if ordem %}<input type="hidden" name="ordem" value="{{ ordem }}">{% endif %}
+      {% if categoria %}<input type="hidden" name="categoria" value="{{ categoria }}">{% endif %}
+      {% if busca %}<input type="hidden" name="q" value="{{ busca }}">{% endif %}
+      <div class="col-6 col-md-auto">
+        <label class="form-label small fw-semibold mb-1" for="filtro-periodo">Período</label>
+        <select name="periodo" id="filtro-periodo" class="form-select form-select-sm">
+          {% for valor, nome in periodos.items %}
+          <option value="{{ valor }}" {% if periodo == valor %}selected{% endif %}>{{ nome }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-auto">
+        <label class="form-label small fw-semibold mb-1" for="filtro-origem">Origem</label>
+        <select name="origem" id="filtro-origem" class="form-select form-select-sm">
+          <option value="" {% if not origem %}selected{% endif %}>OS e balcão</option>
+          <option value="os" {% if origem == 'os' %}selected{% endif %}>Só ordens de serviço</option>
+          <option value="balcao" {% if origem == 'balcao' %}selected{% endif %}>Só venda balcão</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-auto">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i> Aplicar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card kpi-strip mb-3">
+  <div class="row g-0">
+    <div class="col-6 col-md-3">
+      <div class="kpi-col" style="--kpi-cor:#6f42c1">
+        <div class="kpi-label"><i class="bi bi-box-seam"></i> Quantidade vendida</div>
+        <div class="kpi-value" style="color:#6f42c1">{{ linha.quantidade_liquida|floatformat:"-3" }} <span class="fs-6 text-muted">{{ produto.unidade }}</span></div>
+        <div class="kpi-sub">em {{ linha.qtd_vendas }} venda{{ linha.qtd_vendas|pluralize }}{% if linha.quantidade_devolvida %} · {{ linha.quantidade_devolvida|floatformat:"-3" }} devolvida{{ linha.quantidade_devolvida|pluralize }}{% endif %}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-col" style="--kpi-cor:#0d6efd">
+        <div class="kpi-label"><i class="bi bi-cash-coin"></i> Receita</div>
+        <div class="kpi-value text-primary">{{ linha.receita_liquida|currency }}</div>
+        <div class="kpi-sub">{% if linha.desconto_total %}{{ linha.desconto_total|currency }} em descontos{% else %}sem descontos{% endif %}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-col" style="--kpi-cor:#dc3545">
+        <div class="kpi-label"><i class="bi bi-box-seam"></i> Custo</div>
+        <div class="kpi-value text-danger">{{ linha.custo_liquido|currency }}</div>
+        <div class="kpi-sub">{% if linha.custo_estimado %}inclui custo estimado{% else %}custo de compra do que saiu{% endif %}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-col" style="--kpi-cor:{% if linha.lucro >= 0 %}#198754{% else %}#dc3545{% endif %}">
+        <div class="kpi-label"><i class="bi bi-graph-up"></i> Lucro</div>
+        <div class="kpi-value {% if linha.lucro >= 0 %}text-success{% else %}text-danger{% endif %}">{{ linha.lucro|currency }}</div>
+        <div class="kpi-sub">{% if linha.margem is not None %}margem {{ linha.margem|floatformat:1 }}%{% else %}—{% endif %}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header fw-semibold"><i class="bi bi-tag"></i> Preço</div>
+      <div class="card-body">
+        <dl class="row mb-0 ficha small">
+          <dt class="col-7">Custo de compra hoje</dt><dd class="col-5 text-end">{{ produto.preco_custo|currency }}</dd>
+          <dt class="col-7">Preço de tabela hoje</dt><dd class="col-5 text-end">{{ produto.preco_venda|currency }}</dd>
+          {% if linha.preco_medio is not None %}
+          <dt class="col-7">Preço médio praticado</dt>
+          <dd class="col-5 text-end fw-semibold {% if linha.abaixo_da_tabela %}text-warning-emphasis{% endif %}">{{ linha.preco_medio|currency }}</dd>
+          {% if linha.abaixo_da_tabela %}
+          <dd class="col-12 text-muted mb-0">Vendido em média {{ linha.abaixo_da_tabela|floatformat:1 }}% abaixo da tabela atual, já contando os descontos.</dd>
+          {% endif %}
+          {% endif %}
+        </dl>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header fw-semibold"><i class="bi bi-boxes"></i> Estoque hoje</div>
+      <div class="card-body">
+        <dl class="row mb-0 ficha small">
+          <dt class="col-7">Em estoque</dt><dd class="col-5 text-end {% if produto.abaixo_minimo %}text-danger fw-semibold{% endif %}">{{ produto.estoque_atual|floatformat:"-3" }} {{ produto.unidade }}</dd>
+          <dt class="col-7">Mínimo</dt><dd class="col-5 text-end">{{ produto.estoque_minimo|floatformat:"-3" }} {{ produto.unidade }}</dd>
+          <dt class="col-7">Valor parado</dt><dd class="col-5 text-end">{{ produto.valor_estoque|currency }}</dd>
+          <dt class="col-7">Saída nos últimos {{ dias_ritmo }} dias</dt><dd class="col-5 text-end">{{ estoque_linha.saida_no_ritmo|floatformat:"-3" }} {{ produto.unidade }}</dd>
+          <dt class="col-7">Dura no ritmo atual</dt>
+          <dd class="col-5 text-end">{% if estoque_linha.dias_de_cobertura is None %}<span class="text-muted">sem saída</span>{% elif estoque_linha.dias_de_cobertura == 0 %}<span class="text-danger fw-semibold">zerado</span>{% else %}~{{ estoque_linha.dias_de_cobertura }} dia{{ estoque_linha.dias_de_cobertura|pluralize }}{% endif %}</dd>
+          <dt class="col-7">Última venda</dt><dd class="col-5 text-end">{% if estoque_linha.ultima_venda %}{{ estoque_linha.ultima_venda|date:"d/m/Y" }}{% else %}<span class="text-muted">nunca</span>{% endif %}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header fw-semibold"><i class="bi bi-diagram-2"></i> De onde veio</div>
+      <div class="card-body">
+        <dl class="row mb-0 ficha small">
+          <dt class="col-7">Ordens de serviço</dt><dd class="col-5 text-end">{{ linha.quantidade_os|floatformat:"-3" }} {{ produto.unidade }} · {{ linha.receita_os|currency }}</dd>
+          <dt class="col-7">Venda balcão</dt><dd class="col-5 text-end">{{ linha.quantidade_balcao|floatformat:"-3" }} {{ produto.unidade }} · {{ linha.receita_balcao|currency }}</dd>
+          {% if linha.devolvido or linha.quantidade_devolvida %}
+          <dt class="col-7">Devolvido por clientes</dt><dd class="col-5 text-end text-danger">− {{ linha.devolvido|currency }}</dd>
+          {% endif %}
+          {% if produto.fornecedor %}
+          <dt class="col-7">Fornecedor</dt><dd class="col-5 text-end">{{ produto.fornecedor.nome }}</dd>
+          {% endif %}
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-list-ul"></i> Vendas e devoluções <span class="badge bg-secondary-subtle text-secondary-emphasis fw-normal ms-1">{{ linha.ocorrencias|length }}</span></span>
+    <span class="text-muted small fw-normal">pela data do pagamento; devolução pela data em que aconteceu</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover tabela-os align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>Documento</th>
+          <th class="text-end">Qtd.</th>
+          <th class="text-end">Preço un.</th>
+          <th class="text-end">Desconto</th>
+          <th class="text-end">Receita</th>
+          <th class="text-end">Custo</th>
+          <th class="text-end">Lucro</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in linha.ocorrencias %}
+        <tr class="{% if item.devolucao %}linha-devolucao{% elif item.lucro < 0 %}table-danger{% endif %}">
+          <td class="valor">{{ item.data|date:"d/m/Y" }}</td>
+          <td>
+            {% if item.origem == 'os' %}
+            <a href="{% url 'ordens_servico:os_detalhe' item.documento.pk %}" class="fw-semibold text-decoration-none">{{ item.rotulo_documento }}</a>
+            {% else %}
+            <a href="{% url 'vendas:detalhe' item.documento.pk %}" class="fw-semibold text-decoration-none">{{ item.rotulo_documento }}</a>
+            {% endif %}
+            {% if item.devolucao %}<span class="badge text-bg-danger ms-1">devolução{% if item.condicao == 'defeito' %} · com defeito{% endif %}</span>
+            {% elif item.origem == 'os' %}<span class="badge bg-primary-subtle text-primary-emphasis ms-1">OS</span>
+            {% else %}<span class="badge bg-info-subtle text-info-emphasis ms-1">balcão</span>{% endif %}
+          </td>
+          <td class="valor text-end">{{ item.quantidade|floatformat:"-3" }}</td>
+          <td class="valor text-end">{% if item.devolucao %}<span class="text-muted">—</span>{% else %}{{ item.preco_unitario|currency }}{% endif %}</td>
+          <td class="valor text-end">{% if item.desconto %}<span class="text-muted">− {{ item.desconto|currency }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td class="valor text-end">{{ item.receita|currency }}</td>
+          <td class="valor text-end text-danger">{{ item.custo|currency }}</td>
+          <td class="valor text-end fw-semibold {% if item.lucro < 0 %}text-danger{% else %}text-success{% endif %}">{{ item.lucro|currency }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-4"><i class="bi bi-inbox"></i> Este produto não teve venda paga nem devolução em {{ rotulo_periodo }}.</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if linha.ocorrencias %}
+      <tfoot>
+        <tr>
+          <td colspan="2">Total</td>
+          <td class="valor text-end">{{ linha.quantidade_liquida|floatformat:"-3" }}</td>
+          <td></td>
+          <td class="valor text-end">{% if linha.desconto_total %}− {{ linha.desconto_total|currency }}{% else %}—{% endif %}</td>
+          <td class="valor text-end">{{ linha.receita_liquida|currency }}</td>
+          <td class="valor text-end text-danger">{{ linha.custo_liquido|currency }}</td>
+          <td class="valor text-end {% if linha.lucro < 0 %}text-danger{% else %}text-success{% endif %}">{{ linha.lucro|currency }}</td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</div>
+{% endblock %}

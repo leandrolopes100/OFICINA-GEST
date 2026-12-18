@@ -3,6 +3,7 @@
 {% block title %}Lucratividade — {{ nome_mes }}/{{ ano }}{% endblock %}
 
 {% block extra_css %}
+{% include 'relatorios/_estilos_relatorio.html' %}
 <style>
   .nav-mes .btn { min-width: 34px; }
   .dre-linha { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .7rem 1.25rem; border-bottom: 1px solid #f1f3f5; color: #343a40; }
@@ -16,20 +17,6 @@
   .dre-linha.final.positivo { background: rgba(25,135,84,.08); color: #146c43; }
   .dre-linha.final.negativo { background: rgba(220,53,69,.08); color: #b02a37; }
   .fora-valor { font-size: 1.35rem; font-weight: 700; color: #212529; font-variant-numeric: tabular-nums; }
-  .tabela-os { font-size: .9rem; }
-  .tabela-os thead th { font-size: .68rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8a919b; background: #f8f9fa; border-bottom: 1px solid #e9ecef; white-space: nowrap; padding: .7rem 1rem; }
-  .tabela-os td { padding: .8rem 1rem; }
-  .tabela-os th:first-child, .tabela-os td:first-child { padding-left: 1.25rem; }
-  .tabela-os th:last-child, .tabela-os td:last-child { padding-right: 1.25rem; }
-  .tabela-os .valor { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .tabela-os .badge { font-size: .65rem; font-weight: 600; vertical-align: middle; }
-  .tabela-os tfoot td { background: #f8f9fa; font-weight: 700; border-top: 2px solid #dee2e6; border-bottom: none; }
-  .composicao-barra { display: flex; gap: 2px; height: 28px; }
-  .composicao-parte { flex: var(--peso) 1 0; min-width: 4px; border-radius: 4px; background: var(--cor); display: flex; align-items: center; padding: 0 .5rem; font-size: .75rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; }
-  .composicao-parte.texto-escuro { color: #212529; }
-  .composicao-legenda { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: .9rem; font-size: .82rem; color: #495057; }
-  .composicao-legenda .amostra { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--cor); margin-right: .4rem; vertical-align: baseline; }
-  .composicao-legenda strong { color: #212529; }
   .tabela-dias .linha-dia { cursor: pointer; }
   .tabela-dias .linha-dia:hover > td { --bs-table-bg-state: rgba(13,110,253,.04); }
   .tabela-dias .linha-dia:focus-visible { outline: 2px solid #0d6efd; outline-offset: -2px; }
@@ -49,25 +36,12 @@
   .badge.origem-devolucao { background: #f8d7da; color: #b02a37; }
   .badge.origem-fornecedor { background: #e9ecef; color: #495057; }
   .badge[class*="origem-"] { font-weight: 600; font-size: .68rem; }
-  .cabecalho-impressao { display: none; }
   @media screen and (max-width: 575px) {
-    .kpi-strip .kpi-value { font-size: 1.2rem !important; white-space: nowrap; }
-    .kpi-strip .kpi-col { padding: 1rem .9rem .9rem; }
     .dre-margem { display: block; margin-left: 0; margin-top: .15rem; }
   }
   @media print {
-    @page { size: A4; margin: 12mm; }
-    body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .sidebar, .sidebar-backdrop, .navbar-mobile, .navbar-top, .faixa-versao, .nao-imprimir { display: none !important; }
-    .main-content { margin-left: 0 !important; padding: 0 !important; }
-    .cabecalho-impressao { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1a1a2e; padding-bottom: .5rem; margin-bottom: 1rem; }
-    .card, .kpi-strip { box-shadow: none !important; border: 1px solid #dee2e6 !important; }
-    .kpi-strip, .card-composicao, .card-fora, .alert, .dre-linha { break-inside: avoid; }
+    .card-composicao, .card-fora, .dre-linha { break-inside: avoid; }
     .h-100 { height: auto !important; }
-    .row > [class*="col-lg-"] { flex: 0 0 100%; max-width: 100%; }
-    .table-responsive { overflow: visible !important; }
-    a { color: inherit !important; text-decoration: none !important; }
-    tr { break-inside: avoid; }
     .tabela-dias .collapse:not(.show) { display: none !important; }
   }
 </style>

@@ -1,0 +1,5 @@
+{% if u.avatar %}
+<img src="{{ u.avatar.url }}" alt="" class="usuario-avatar{% if not u.is_active %} usuario-avatar--inativo{% endif %}">
+{% else %}
+<span class="usuario-avatar usuario-avatar--{{ u.role }}{% if not u.is_active %} usuario-avatar--inativo{% endif %}" aria-hidden="true">{% if u.first_name %}{{ u.first_name|slice:":1"|upper }}{{ u.last_name|slice:":1"|upper }}{% else %}{{ u.username|slice:":1"|upper }}{% endif %}</span>
+{% endif %}

@@ -1,24 +1,69 @@
 {% extends 'base.html' %}
 {% block title %}Usuários do Sistema{% endblock %}
+
+{% block extra_css %}
+<style>
+  .usuario-avatar {
+    width: 40px; height: 40px; flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: .85rem; font-weight: 600; letter-spacing: .02em;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px #dee2e6;
+    color: #fff;
+    background: #0d6efd;
+  }
+  .usuario-avatar--admin         { background: #dc3545; }
+  .usuario-avatar--mecanico      { background: #ffc107; color: #212529; }
+  .usuario-avatar--recepcionista { background: #0dcaf0; color: #212529; }
+  .usuario-avatar--inativo       { filter: grayscale(1); opacity: .6; }
+  .usuario-linha--inativa > td   { color: #6c757d; }
+  .usuario-linha--inativa .usuario-nome { color: #6c757d; }
+  .usuario-nome { color: #212529; }
+  .usuario-login { font-size: .8rem; }
+  .usuario-contato { font-size: .875rem; line-height: 1.35; }
+  .usuario-cartao--inativo { background: #f8f9fa; }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="mb-0 fw-bold"><i class="bi bi-person-gear text-primary"></i> Usuários do Sistema</h4>
+  <h4 class="mb-0 fw-bold">
+    <i class="bi bi-person-gear text-primary"></i> Usuários do Sistema
+    <span class="badge rounded-pill text-bg-light border fw-semibold align-middle ms-1">{{ paginator.count }}</span>
+  </h4>
   <a href="{% url 'accounts:user_create' %}" class="btn btn-primary btn-sm">
     <i class="bi bi-plus-circle"></i> Novo Usuário
   </a>
 </div>
+
 <div class="card">
-  <div class="table-responsive">
-    <table class="table table-hover mb-0">
+  <div class="table-responsive d-none d-md-block">
+    <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
-        <tr><th>Usuário</th><th>Nome Completo</th><th>E-mail</th><th>Perfil</th><th>Telefone</th><th>Ativo</th><th>Último acesso</th><th>Ações</th></tr>
+        <tr><th>Usuário</th><th>Contato</th><th>Perfil</th><th>Situação</th><th>Último acesso</th><th class="text-end">Ações</th></tr>
       </thead>
       <tbody>
         {% for u in users %}
-        <tr>
-          <td class="fw-semibold">{{ u.username }}</td>
-          <td>{{ u.get_full_name|default:"—" }}</td>
-          <td>{{ u.email|default:"—" }}</td>
+        <tr class="{% if not u.is_active %}usuario-linha--inativa{% endif %}">
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              {% include 'accounts/_avatar_usuario.html' %}
+              <div class="lh-sm">
+                <div class="fw-semibold usuario-nome">{{ u.get_full_name|default:u.username }}</div>
+                <div class="text-muted usuario-login">@{{ u.username }}</div>
+              </div>
+            </div>
+          </td>
+          <td class="usuario-contato">
+            {% if u.email or u.telefone %}
+              {% if u.email %}<div class="text-truncate" style="max-width: 240px;"><i class="bi bi-envelope text-muted me-1"></i>{{ u.email }}</div>{% endif %}
+              {% if u.telefone %}<div class="text-nowrap"><i class="bi bi-telephone text-muted me-1"></i>{{ u.telefone }}</div>{% endif %}
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
           <td>
             <span class="badge
               {% if u.role == 'admin' %}bg-danger
@@ -27,7 +72,6 @@
               {{ u.get_role_display }}
             </span>
           </td>
-          <td>{{ u.telefone|default:"—" }}</td>
           <td>
             {% if u.is_active %}
               <span class="badge bg-success">Ativo</span>
@@ -42,24 +86,64 @@
               <span class="text-muted">Nunca acessou</span>
             {% endif %}
           </td>
-          <td>
+          <td class="text-end">
             {% if u.is_superuser and not request.user.is_superuser %}
               <span class="badge bg-dark" title="Somente o superusuário pode editar este usuário">
                 <i class="bi bi-lock-fill"></i> Superusuário
               </span>
             {% else %}
-              <a href="{% url 'accounts:user_update' u.pk %}" class="btn btn-sm btn-outline-warning">
+              <a href="{% url 'accounts:user_update' u.pk %}" class="btn btn-sm btn-outline-warning"
+                 title="Editar" aria-label="Editar {{ u.get_full_name|default:u.username }}">
                 <i class="bi bi-pencil"></i>
               </a>
             {% endif %}
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="text-center text-muted py-4">Nenhum usuário cadastrado.</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">Nenhum usuário cadastrado.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+
+  <ul class="list-group list-group-flush d-md-none">
+    {% for u in users %}
+    <li class="list-group-item py-3{% if not u.is_active %} usuario-cartao--inativo{% endif %}">
+      <div class="d-flex align-items-start gap-2">
+        {% include 'accounts/_avatar_usuario.html' %}
+        <div class="flex-grow-1 lh-sm" style="min-width: 0;">
+          <div class="fw-semibold text-truncate{% if not u.is_active %} text-muted{% endif %}">{{ u.get_full_name|default:u.username }}</div>
+          <div class="text-muted usuario-login">@{{ u.username }}</div>
+          <div class="mt-2 d-flex flex-wrap gap-1">
+            <span class="badge
+              {% if u.role == 'admin' %}bg-danger
+              {% elif u.role == 'mecanico' %}bg-warning text-dark
+              {% else %}bg-info text-dark{% endif %}">{{ u.get_role_display }}</span>
+            {% if u.is_active %}
+              <span class="badge bg-success">Ativo</span>
+            {% else %}
+              <span class="badge bg-secondary">Inativo</span>
+            {% endif %}
+          </div>
+          <div class="text-muted small mt-2">
+            {% if u.last_login %}Último acesso: {{ u.last_login|date:"d/m/Y H:i" }}{% else %}Nunca acessou{% endif %}
+          </div>
+        </div>
+        {% if u.is_superuser and not request.user.is_superuser %}
+          <span class="badge bg-dark" title="Somente o superusuário pode editar este usuário"><i class="bi bi-lock-fill"></i></span>
+        {% else %}
+          <a href="{% url 'accounts:user_update' u.pk %}" class="btn btn-sm btn-outline-warning"
+             title="Editar" aria-label="Editar {{ u.get_full_name|default:u.username }}">
+            <i class="bi bi-pencil"></i>
+          </a>
+        {% endif %}
+      </div>
+    </li>
+    {% empty %}
+    <li class="list-group-item text-center text-muted py-4">Nenhum usuário cadastrado.</li>
+    {% endfor %}
+  </ul>
+
   {% include 'includes/_paginacao.html' with rotulo='usuários' classe='card-footer' %}
 </div>
 {% endblock %}

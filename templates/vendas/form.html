@@ -13,6 +13,7 @@
   .linha-aviso { font-size:.75rem; margin-top:2px; }
   #totais-bar { background:#fff; border-top:2px solid #e9ecef; }
   .select2-container { width:100% !important; }
+  #id_desconto_tipo { flex: 0 0 4.5rem; }
   .fs-errors { font-size:.8rem; color:#dc3545; margin:0; padding:0 0 0 .3rem; }
 </style>
 {% endblock %}
@@ -112,9 +113,12 @@
         {{ form.observacoes }}
       </div>
       <div class="col-md-3">
-        <label class="form-label" for="{{ form.desconto_valor.id_for_label }}">{{ form.desconto_valor.label }}</label>
-        {{ form.desconto_valor }}
-        {% if form.desconto_valor.errors %}<p class="fs-errors">{{ form.desconto_valor.errors|join:", " }}</p>{% endif %}
+        <label class="form-label" for="{{ form.desconto.id_for_label }}">{{ form.desconto.label }}</label>
+        <div class="input-group">
+          {{ form.desconto }}
+          {{ form.desconto_tipo }}
+        </div>
+        {% if form.desconto.errors %}<p class="fs-errors">{{ form.desconto.errors|join:", " }}</p>{% endif %}
       </div>
     </div>
   </div>
@@ -124,7 +128,7 @@
   <div class="card-body py-2 d-flex justify-content-between align-items-center flex-wrap gap-3">
     <div class="d-flex flex-wrap gap-4 align-items-center">
       <span class="text-muted small">Peças: <strong id="sum-itens">R$ 0,00</strong></span>
-      <span class="text-muted small">Desconto: <strong id="sum-desc">R$ 0,00</strong></span>
+      <span class="text-muted small">Desconto<span id="sum-desc-pct"></span>: <strong id="sum-desc">R$ 0,00</strong></span>
       <span class="fw-bold fs-6 text-primary">Total: <span id="sum-total">R$ 0,00</span></span>
     </div>
     <button type="submit" class="btn btn-success px-4" id="btn-finalizar">
@@ -227,8 +231,12 @@ function recalc() {
     soma += total;
     avisosDaLinha(linha);
   });
-  const desconto = parseFloat(document.querySelector('[name="desconto_valor"]')?.value) || 0;
+  const informado = parseFloat(document.querySelector('[name="desconto"]')?.value) || 0;
+  const percentual = document.querySelector('[name="desconto_tipo"]')?.value === 'percentual';
+  const desconto = percentual ? Math.round(soma * informado) / 100 : informado;
   document.getElementById('sum-itens').textContent = brl(soma);
+  document.getElementById('sum-desc-pct').textContent =
+    percentual && informado > 0 ? ` (${informado.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%)` : '';
   document.getElementById('sum-desc').textContent = brl(desconto);
   document.getElementById('sum-total').textContent = brl(Math.max(0, soma - desconto));
 }
@@ -267,7 +275,15 @@ function alternarNomeCliente() {
   document.getElementById('campo-nome-cliente').classList.toggle('d-none', temCliente);
 }
 
-$(document).on('input', '#tbody-itens .qtd, #tbody-itens .preco, [name="desconto_valor"]', recalc);
+function ajustarCampoDesconto() {
+  const campo = document.querySelector('[name="desconto"]');
+  const percentual = document.querySelector('[name="desconto_tipo"]').value === 'percentual';
+  campo.placeholder = percentual ? '0' : '0,00';
+  if (percentual) campo.max = '99.99'; else campo.removeAttribute('max');
+}
+
+$(document).on('input', '#tbody-itens .qtd, #tbody-itens .preco, [name="desconto"]', recalc);
+$(document).on('change', '[name="desconto_tipo"]', function () { ajustarCampoDesconto(); recalc(); });
 $(document).on('click', '.btn-remove', function () {
   this.closest('tr.fs-row').remove();
   recalc();
@@ -285,6 +301,7 @@ $(document).ready(function () {
   s2base(document.getElementById('id_cliente'), { allowClear: true, placeholder: '— Sem cadastro —' });
   $('#id_cliente').on('change', alternarNomeCliente);
   alternarNomeCliente();
+  ajustarCampoDesconto();
   document.querySelectorAll('#tbody-itens .sel-produto').forEach(initProdutoSelect);
   recalc();
 });

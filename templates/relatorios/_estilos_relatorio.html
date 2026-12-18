@@ -1,0 +1,37 @@
+<style>
+  .tabela-os { font-size: .9rem; }
+  .tabela-os thead th { font-size: .68rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8a919b; background: #f8f9fa; border-bottom: 1px solid #e9ecef; white-space: nowrap; padding: .7rem 1rem; }
+  .tabela-os td { padding: .8rem 1rem; }
+  .tabela-os th:first-child, .tabela-os td:first-child { padding-left: 1.25rem; }
+  .tabela-os th:last-child, .tabela-os td:last-child { padding-right: 1.25rem; }
+  .tabela-os .valor { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tabela-os .badge { font-size: .65rem; font-weight: 600; vertical-align: middle; }
+  .tabela-os tfoot td { background: #f8f9fa; font-weight: 700; border-top: 2px solid #dee2e6; border-bottom: none; }
+  .composicao-barra { display: flex; gap: 2px; height: 28px; }
+  .composicao-parte { flex: var(--peso) 1 0; min-width: 4px; border-radius: 4px; background: var(--cor); display: flex; align-items: center; padding: 0 .5rem; font-size: .75rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; }
+  .composicao-parte.texto-escuro { color: #212529; }
+  .composicao-legenda { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: .9rem; font-size: .82rem; color: #495057; }
+  .composicao-legenda .amostra { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--cor); margin-right: .4rem; vertical-align: baseline; }
+  .composicao-legenda strong { color: #212529; }
+  .forma-amostra { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--cor); flex-shrink: 0; }
+  .forma-nome { display: inline-flex; align-items: center; gap: .45rem; }
+  .forma-nome i { color: #8a919b; }
+  .cabecalho-impressao { display: none; }
+  @media print {
+    @page { size: A4; margin: 12mm; }
+    body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sidebar, .sidebar-backdrop, .navbar-mobile, .navbar-top, .faixa-versao, .nao-imprimir { display: none !important; }
+    .main-content { margin-left: 0 !important; padding: 0 !important; }
+    .cabecalho-impressao { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1a1a2e; padding-bottom: .5rem; margin-bottom: 1rem; }
+    .card, .kpi-strip { box-shadow: none !important; border: 1px solid #dee2e6 !important; }
+    .kpi-strip, .alert { break-inside: avoid; }
+    .row > [class*="col-lg-"] { flex: 0 0 100%; max-width: 100%; }
+    .table-responsive { overflow: visible !important; }
+    a { color: inherit !important; text-decoration: none !important; }
+    tr { break-inside: avoid; }
+  }
+  @media screen and (max-width: 575px) {
+    .kpi-strip .kpi-value { font-size: 1.2rem !important; white-space: nowrap; }
+    .kpi-strip .kpi-col { padding: 1rem .9rem .9rem; }
+  }
+</style>

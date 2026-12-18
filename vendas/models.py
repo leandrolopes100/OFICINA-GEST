@@ -54,6 +54,7 @@ class VendaBalcao(models.Model):
     )
     subtotal = models.DecimalField('Subtotal', max_digits=10, decimal_places=2, default=0)
     desconto_valor = models.DecimalField('Desconto (R$)', max_digits=10, decimal_places=2, default=0)
+    desconto_percentual = models.DecimalField('Desconto (%)', max_digits=5, decimal_places=2, default=0)
     total = models.DecimalField('Total', max_digits=10, decimal_places=2, default=0)
     observacoes = models.TextField('Observações', blank=True)
     status = models.CharField('Situação', max_length=10, choices=STATUS_CHOICES, default='finalizada', db_index=True)
@@ -104,13 +105,21 @@ class VendaBalcao(models.Model):
     def aceita_devolucao(self):
         return self.status == 'finalizada'
 
+    def descricao_desconto(self):
+        if not self.desconto_valor:
+            return ''
+        if self.desconto_percentual:
+            return f' Desconto de {self.desconto_percentual.normalize():f}% (R$ {self.desconto_valor:.2f}).'
+        return f' Desconto de R$ {self.desconto_valor:.2f}.'
+
     @property
     def valor_bruto(self):
         return self.subtotal
 
     @classmethod
     def registrar(cls, *, itens, forma_pagamento, usuario, cliente=None,
-                  nome_cliente='', desconto=Decimal('0'), observacoes=''):
+                  nome_cliente='', desconto=Decimal('0'), desconto_percentual=Decimal('0'),
+                  observacoes=''):
         from core.utils import calcular_taxa, registrar_historico
         from estoque.models import MovimentacaoEstoque
         from financeiro.models import Lancamento
@@ -118,8 +127,13 @@ class VendaBalcao(models.Model):
         if not itens:
             raise VendaInvalida('Adicione ao menos uma peça à venda.')
         desconto = desconto or Decimal('0')
-        if desconto < 0:
+        desconto_percentual = desconto_percentual or Decimal('0')
+        if desconto < 0 or desconto_percentual < 0:
             raise VendaInvalida('O desconto não pode ser negativo.')
+        if desconto and desconto_percentual:
+            raise VendaInvalida('Informe o desconto em reais ou em percentual, não os dois.')
+        if desconto_percentual >= 100:
+            raise VendaInvalida('O desconto percentual precisa ser menor que 100%.')
 
         with transaction.atomic():
             ids = sorted({item.produto.pk for item in itens})
@@ -140,6 +154,8 @@ class VendaBalcao(models.Model):
             subtotal = sum(
                 (_dinheiro(item.quantidade * item.preco_unitario) for item in itens), Decimal('0'),
             )
+            if desconto_percentual:
+                desconto = _dinheiro(subtotal * desconto_percentual / Decimal('100'))
             if desconto > subtotal:
                 raise VendaInvalida('O desconto não pode ser maior que o valor das peças.')
             total = subtotal - desconto
@@ -152,6 +168,7 @@ class VendaBalcao(models.Model):
                 forma_pagamento=forma_pagamento,
                 subtotal=subtotal,
                 desconto_valor=desconto,
+                desconto_percentual=desconto_percentual,
                 total=total,
                 observacoes=observacoes,
                 vendedor=usuario,
@@ -193,7 +210,7 @@ class VendaBalcao(models.Model):
 
         registrar_historico(
             venda_balcao=venda, tipo='criacao',
-            descricao=f'Venda registrada: {len(itens)} item(ns), total R$ {total:.2f}.',
+            descricao=f'Venda registrada: {len(itens)} item(ns), total R$ {total:.2f}.' + venda.descricao_desconto(),
             usuario=usuario,
         )
         registrar_historico(

@@ -378,7 +378,7 @@
       </tr>
       {% if venda.desconto_valor %}
       <tr>
-        <td style="color:#dc3545">Desconto</td>
+        <td style="color:#dc3545">Desconto{% if venda.desconto_percentual %} ({{ venda.desconto_percentual|floatformat:"-2" }}%){% endif %}</td>
         <td style="color:#dc3545">− {{ venda.desconto_valor|currency }}</td>
       </tr>
       {% endif %}

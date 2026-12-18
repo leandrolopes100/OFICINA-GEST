@@ -107,6 +107,34 @@ class RegistrarVendaTests(BaseVendaTestCase):
         self.assertEqual(venda.total, Decimal('80.00'))
         self.assertEqual(Lancamento.objects.get(venda_balcao=venda).valor, Decimal('80.00'))
 
+    def test_desconto_percentual_calcula_sobre_as_pecas_e_arredonda(self):
+        venda = self.vender(
+            [self.item(self.oleo, 1, preco='33.33')], desconto_percentual=Decimal('12.5'),
+        )
+        self.assertEqual(venda.subtotal, Decimal('33.33'))
+        self.assertEqual(venda.desconto_valor, Decimal('4.17'))
+        self.assertEqual(venda.desconto_percentual, Decimal('12.50'))
+        self.assertEqual(venda.total, Decimal('29.16'))
+        self.assertEqual(Lancamento.objects.get(venda_balcao=venda).valor, Decimal('29.16'))
+        self.assertTrue(
+            Historico.objects.filter(venda_balcao=venda, descricao__contains='Desconto de 12.5% (R$ 4.17)').exists()
+        )
+
+    def test_desconto_percentual_de_100_ou_mais_e_recusado(self):
+        for percentual in ('100', '150'):
+            with self.assertRaises(VendaInvalida):
+                self.vender(desconto_percentual=Decimal(percentual))
+        self.assertFalse(VendaBalcao.objects.exists())
+
+    def test_desconto_em_reais_e_percentual_juntos_e_recusado(self):
+        with self.assertRaises(VendaInvalida):
+            self.vender(desconto=Decimal('5'), desconto_percentual=Decimal('5'))
+        self.assertFalse(VendaBalcao.objects.exists())
+
+    def test_desconto_em_reais_nao_grava_percentual(self):
+        venda = self.vender(desconto=Decimal('10'))
+        self.assertEqual(venda.desconto_percentual, Decimal('0'))
+
     def test_venda_sem_itens_e_recusada(self):
         with self.assertRaises(VendaInvalida):
             VendaBalcao.registrar(itens=[], forma_pagamento=self.pix, usuario=self.recepcao)
@@ -167,7 +195,7 @@ class VendaViewsTests(BaseVendaTestCase):
     def dados_post(self, **extras):
         dados = {
             'cliente': '', 'nome_cliente': 'Balcão', 'forma_pagamento': self.pix.pk,
-            'desconto_valor': '', 'observacoes': '',
+            'desconto': '', 'desconto_tipo': 'valor', 'observacoes': '',
             'item-TOTAL_FORMS': '2', 'item-INITIAL_FORMS': '0',
             'item-MIN_NUM_FORMS': '0', 'item-MAX_NUM_FORMS': '1000',
             'item-0-produto': self.oleo.pk, 'item-0-descricao': '', 'item-0-quantidade': '2',
@@ -186,6 +214,30 @@ class VendaViewsTests(BaseVendaTestCase):
         self.assertEqual(venda.total, Decimal('90.00'))
         self.assertEqual(venda.itens.get().descricao, 'Óleo 5W30')
         self.assertEqual(venda.vendedor, self.recepcao)
+
+    def test_tela_aplica_desconto_percentual(self):
+        self.client.force_login(self.recepcao)
+        resposta = self.client.post(
+            reverse('vendas:criar'), self.dados_post(desconto='10', desconto_tipo='percentual'), follow=True,
+        )
+        venda = VendaBalcao.objects.get()
+        self.assertEqual((venda.desconto_valor, venda.total), (Decimal('9.00'), Decimal('81.00')))
+        self.assertContains(resposta, 'Desconto (10%)')
+
+    def test_tela_recusa_desconto_percentual_de_100(self):
+        self.client.force_login(self.recepcao)
+        resposta = self.client.post(
+            reverse('vendas:criar'), self.dados_post(desconto='100', desconto_tipo='percentual'),
+        )
+        self.assertContains(resposta, 'precisa ser menor que 100%')
+        self.assertFalse(VendaBalcao.objects.exists())
+
+    def test_tela_aplica_desconto_em_reais(self):
+        self.client.force_login(self.recepcao)
+        self.client.post(reverse('vendas:criar'), self.dados_post(desconto='5'))
+        venda = VendaBalcao.objects.get()
+        self.assertEqual((venda.desconto_valor, venda.desconto_percentual, venda.total),
+                         (Decimal('5.00'), Decimal('0'), Decimal('85.00')))
 
     def test_tela_avisa_venda_abaixo_do_custo(self):
         self.client.force_login(self.recepcao)

@@ -95,6 +95,7 @@ class VendaCreateView(RoleRequiredMixin, TemplateView):
                     cliente=dados['cliente'],
                     nome_cliente=dados['nome_cliente'],
                     desconto=dados['desconto_valor'],
+                    desconto_percentual=dados['desconto_percentual'],
                     observacoes=dados['observacoes'],
                 )
             except VendaInvalida as erro:

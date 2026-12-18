@@ -25,9 +25,13 @@ class VendaBalcaoForm(forms.Form):
         empty_label='— Selecione —',
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
-    desconto_valor = forms.DecimalField(
-        max_digits=10, decimal_places=2, required=False, min_value=Decimal('0'), label='Desconto (R$)',
+    desconto = forms.DecimalField(
+        max_digits=10, decimal_places=2, required=False, min_value=Decimal('0'), label='Desconto',
         widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0', 'placeholder': '0,00'}),
+    )
+    desconto_tipo = forms.ChoiceField(
+        choices=[('valor', 'R$'), ('percentual', '%')], initial='valor', required=False,
+        widget=forms.Select(attrs={'class': 'form-select', 'aria-label': 'Unidade do desconto'}),
     )
     observacoes = forms.CharField(
         required=False, label='Observações',
@@ -42,8 +46,18 @@ class VendaBalcaoForm(forms.Form):
             lambda forma: f'{forma.nome} (taxa {forma.taxa}%)' if forma.taxa else forma.nome
         )
 
-    def clean_desconto_valor(self):
-        return self.cleaned_data.get('desconto_valor') or Decimal('0')
+    def clean(self):
+        dados = super().clean()
+        desconto = dados.get('desconto') or Decimal('0')
+        dados['desconto_valor'] = Decimal('0')
+        dados['desconto_percentual'] = Decimal('0')
+        if dados.get('desconto_tipo') == 'percentual':
+            if desconto >= 100:
+                self.add_error('desconto', 'O desconto percentual precisa ser menor que 100%.')
+            dados['desconto_percentual'] = desconto
+        else:
+            dados['desconto_valor'] = desconto
+        return dados
 
 
 class ItemVendaForm(forms.Form):

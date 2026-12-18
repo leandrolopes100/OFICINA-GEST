@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from core.mixins import RoleRequiredMixin
 from core.utils import parse_mes_ano
+from financeiro.models import aparencia_forma_pagamento
 
 
 class DashboardView(LoginRequiredMixin, TemplateView):
@@ -136,7 +137,7 @@ def recebimentos_por_forma(base_caixa, total_recebido):
     linhas = []
     agrupado = (
         base_caixa.filter(tipo='receita')
-        .values('forma_pagamento__nome')
+        .values('forma_pagamento_id', 'forma_pagamento__nome')
         .annotate(quantidade=Count('id'), valor=Sum('valor'), taxa=Sum('valor_taxa'))
         .order_by('-valor')
     )
@@ -149,6 +150,7 @@ def recebimentos_por_forma(base_caixa, total_recebido):
             'taxa': grupo['taxa'],
             'liquido': grupo['valor'] - grupo['taxa'],
             'percentual': percentual,
+            **aparencia_forma_pagamento(grupo['forma_pagamento_id'], grupo['forma_pagamento__nome']),
         })
     linhas.sort(key=lambda linha: linha['forma'] is None)
     return linhas
@@ -429,3 +431,127 @@ class RelatorioLucroExcelView(LucroDoMesMixin, View):
             f'attachment; filename="lucratividade_{dados["ano"]}-{dados["mes"]:02d}.xlsx"'
         )
         return resposta
+
+
+class FiltrosProdutosMixin(RoleRequiredMixin):
+    allowed_roles = ['admin']
+
+    def filtros_produtos(self):
+        from estoque.models import Categoria
+        from .produtos import ORDENACOES, PERIODOS, navegar_periodo, periodo_do_relatorio
+
+        parametros = self.request.GET
+        mes, ano = parse_mes_ano(self.request, timezone.localdate())
+        periodo = parametros.get('periodo', 'mes')
+        if periodo not in PERIODOS:
+            periodo = 'mes'
+        ordem = parametros.get('ordem', 'lucro')
+        if ordem not in ORDENACOES:
+            ordem = 'lucro'
+        origem = parametros.get('origem', '')
+        if origem not in ('os', 'balcao'):
+            origem = ''
+        categorias = list(Categoria.objects.order_by('nome'))
+        categoria = parametros.get('categoria', '')
+        if categoria not in {str(item.pk) for item in categorias}:
+            categoria = ''
+        busca = parametros.get('q', '').strip()[:100]
+        de, ate, rotulo_periodo = periodo_do_relatorio(periodo, mes, ano)
+        prev_mes, prev_ano = navegar_periodo(periodo, mes, ano, -1)
+        next_mes, next_ano = navegar_periodo(periodo, mes, ano, 1)
+        return {
+            'de': de,
+            'ate': ate,
+            'periodos': PERIODOS,
+            'periodo': periodo,
+            'rotulo_periodo': rotulo_periodo,
+            'ordem': ordem,
+            'origem': origem,
+            'categorias': categorias,
+            'categoria': categoria,
+            'nome_categoria': next((item.nome for item in categorias if str(item.pk) == categoria), ''),
+            'busca': busca,
+            'filtrando': bool(origem or categoria or busca),
+            'mes': mes,
+            'ano': ano,
+            'prev_mes': prev_mes, 'prev_ano': prev_ano,
+            'next_mes': next_mes, 'next_ano': next_ano,
+            'emitido_em': timezone.localtime(),
+            'emitido_por': self.request.user.get_full_name() or self.request.user.username,
+        }
+
+    def dados_produtos(self):
+        from .produtos import DIAS_PARADO, DIAS_RITMO_DE_SAIDA, calcular_produtos, calcular_situacao_estoque
+
+        filtros = self.filtros_produtos()
+        categoria = filtros['categoria'] or None
+        relatorio = calcular_produtos(
+            filtros['de'], filtros['ate'], origem=filtros['origem'], categoria=categoria, busca=filtros['busca'],
+        )
+        return {
+            **filtros,
+            'relatorio': relatorio,
+            'linhas': relatorio.linhas(filtros['ordem']),
+            'categorias_resumo': relatorio.por_categoria(),
+            'estoque': calcular_situacao_estoque(categoria=categoria, busca=filtros['busca']),
+            'dias_parado': DIAS_PARADO,
+            'dias_ritmo': DIAS_RITMO_DE_SAIDA,
+        }
+
+
+class RelatorioProdutosView(FiltrosProdutosMixin, TemplateView):
+    template_name = 'relatorios/produtos.html'
+    paginate_by = 25
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(self.dados_produtos())
+        imprimir = self.request.GET.get('imprimir') == '1'
+        linhas = ctx['linhas']
+        page_obj = Paginator(linhas, max(len(linhas), 1) if imprimir else self.paginate_by).get_page(
+            1 if imprimir else self.request.GET.get('page'),
+        )
+        ctx.update({
+            'imprimir': imprimir,
+            'page_obj': page_obj,
+            'is_paginated': page_obj.has_other_pages(),
+            'posicao_inicial': page_obj.start_index(),
+        })
+        return ctx
+
+
+class RelatorioProdutosExcelView(FiltrosProdutosMixin, View):
+    def get(self, request):
+        from .exportar_produtos import gerar_planilha_produtos
+
+        dados = self.dados_produtos()
+        resposta = HttpResponse(
+            gerar_planilha_produtos(dados),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        resposta['Content-Disposition'] = (
+            f'attachment; filename="produtos_{dados["de"]:%Y-%m}_a_{dados["ate"]:%Y-%m}.xlsx"'
+        )
+        return resposta
+
+
+class RelatorioProdutoDetalheView(FiltrosProdutosMixin, TemplateView):
+    template_name = 'relatorios/produto_detalhe.html'
+
+    def get_context_data(self, **kwargs):
+        from django.shortcuts import get_object_or_404
+        from estoque.models import Produto
+        from .produtos import DIAS_RITMO_DE_SAIDA, LinhaProduto, calcular_produtos, calcular_situacao_estoque
+
+        ctx = super().get_context_data(**kwargs)
+        produto = get_object_or_404(Produto.objects.select_related('categoria', 'fornecedor'), pk=kwargs['pk'])
+        filtros = self.filtros_produtos()
+        relatorio = calcular_produtos(filtros['de'], filtros['ate'], origem=filtros['origem'], produto_id=produto.pk)
+        ctx.update({
+            **filtros,
+            'produto': produto,
+            'linha': relatorio.linhas_por_produto.get(produto.pk) or LinhaProduto(produto=produto),
+            'estoque_linha': calcular_situacao_estoque(produto_id=produto.pk).linhas[0],
+            'dias_ritmo': DIAS_RITMO_DE_SAIDA,
+        })
+        return ctx

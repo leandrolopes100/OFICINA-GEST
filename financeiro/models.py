@@ -1,6 +1,32 @@
 from django.db import models
 
 
+CORES_FORMA_PAGAMENTO = [
+    ('#0d6efd', False), ('#20c997', True), ('#6f42c1', False), ('#fd7e14', True),
+    ('#0dcaf0', True), ('#d63384', False), ('#ffc107', True), ('#6610f2', False),
+]
+COR_FORMA_NAO_INFORMADA = ('#adb5bd', True)
+ICONES_FORMA_PAGAMENTO = [
+    ('pix', 'bi-qr-code'),
+    ('créd', 'bi-credit-card'), ('cred', 'bi-credit-card'),
+    ('déb', 'bi-credit-card-2-front'), ('deb', 'bi-credit-card-2-front'), ('cart', 'bi-credit-card'),
+    ('dinheiro', 'bi-cash'), ('espécie', 'bi-cash'), ('especie', 'bi-cash'),
+    ('boleto', 'bi-upc'),
+    ('transf', 'bi-bank'), ('ted', 'bi-bank'), ('depós', 'bi-bank'), ('depos', 'bi-bank'),
+    ('cheque', 'bi-journal-text'),
+]
+
+
+def aparencia_forma_pagamento(pk, nome):
+    if pk is None:
+        cor, texto_escuro = COR_FORMA_NAO_INFORMADA
+        return {'cor': cor, 'texto_escuro': texto_escuro, 'icone': 'bi-question-circle'}
+    cor, texto_escuro = CORES_FORMA_PAGAMENTO[(pk - 1) % len(CORES_FORMA_PAGAMENTO)]
+    nome = (nome or '').lower()
+    icone = next((icone for trecho, icone in ICONES_FORMA_PAGAMENTO if trecho in nome), 'bi-wallet2')
+    return {'cor': cor, 'texto_escuro': texto_escuro, 'icone': icone}
+
+
 class FormaPagamento(models.Model):
     nome = models.CharField('Nome', max_length=100)
     taxa = models.DecimalField('Taxa (%)', max_digits=5, decimal_places=2, default=0)
@@ -14,6 +40,10 @@ class FormaPagamento(models.Model):
 
     def __str__(self):
         return self.nome
+
+    @property
+    def aparencia(self):
+        return aparencia_forma_pagamento(self.pk, self.nome)
 
 
 class Lancamento(models.Model):

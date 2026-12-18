@@ -75,7 +75,7 @@
           <dt class="col-6">Peças</dt>
           <dd class="col-6 text-end">{{ venda.subtotal|currency }}</dd>
           {% if venda.desconto_valor %}
-          <dt class="col-6 text-danger">Desconto</dt>
+          <dt class="col-6 text-danger">Desconto{% if venda.desconto_percentual %} ({{ venda.desconto_percentual|floatformat:"-2" }}%){% endif %}</dt>
           <dd class="col-6 text-end text-danger">- {{ venda.desconto_valor|currency }}</dd>
           {% endif %}
           <dt class="col-6 fw-bold border-top pt-1">TOTAL</dt>
