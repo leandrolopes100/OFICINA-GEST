@@ -4,6 +4,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.views.generic import RedirectView
 
+from core.views_avisos import MarcarAvisoLidoView
 from core.views_privacidade import AvisoPrivacidadeView
 
 handler400 = 'core.views_erro.requisicao_invalida'
@@ -24,6 +25,7 @@ urlpatterns = [
     path('financeiro/', include('financeiro.urls')),
     path('relatorios/', include('relatorios.urls')),
     path('privacidade/', AvisoPrivacidadeView.as_view(), name='privacidade'),
+    path('avisos/lido/', MarcarAvisoLidoView.as_view(), name='aviso_lido'),
     path('o/', include('orcamentos.urls_publicas')),
     path('a/', include('ordens_servico.urls_publicas')),
     path('', RedirectView.as_view(url='/relatorios/', permanent=False)),

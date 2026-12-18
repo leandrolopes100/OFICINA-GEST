@@ -58,3 +58,25 @@ class Historico(models.Model):
 
     def __str__(self):
         return f'{self.get_tipo_display()} — {self.criado_em:%d/%m/%Y %H:%M}'
+
+
+class AvisoLido(models.Model):
+    usuario = models.ForeignKey(
+        'accounts.CustomUser',
+        on_delete=models.CASCADE,
+        related_name='avisos_lidos',
+        verbose_name='Usuário',
+    )
+    chave = models.CharField('Aviso', max_length=50)
+    lido_em = models.DateTimeField('Lido em', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Aviso lido'
+        verbose_name_plural = 'Avisos lidos'
+        ordering = ['-lido_em']
+        constraints = [
+            models.UniqueConstraint(fields=['usuario', 'chave'], name='aviso_lido_unico_por_usuario'),
+        ]
+
+    def __str__(self):
+        return f'{self.usuario} — {self.chave}'

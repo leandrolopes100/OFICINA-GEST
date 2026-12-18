@@ -1,0 +1,42 @@
+<div class="modal fade" id="modalAvisoNovidade" tabindex="-1" aria-labelledby="modalAvisoNovidadeTitulo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="{% url 'aviso_lido' %}">
+        {% csrf_token %}
+        <input type="hidden" name="chave" value="{{ aviso_novidade.chave }}">
+        <input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalAvisoNovidadeTitulo">
+            <i class="bi {{ aviso_novidade.icone }} text-primary"></i> {{ aviso_novidade.titulo }}
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+        </div>
+        <div class="modal-body">
+          {% for paragrafo in aviso_novidade.paragrafos %}
+          <p>{{ paragrafo }}</p>
+          {% endfor %}
+          <div class="alert alert-info py-2 small mb-0">
+            <i class="bi bi-signpost-split me-1"></i>
+            No menu: <strong>{{ aviso_novidade.caminho }}</strong>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" name="abrir" value="0" class="btn btn-outline-secondary">
+            <i class="bi bi-check2"></i> Entendi
+          </button>
+          <button type="submit" name="abrir" value="1" class="btn btn-primary">
+            <i class="bi bi-arrow-right-circle"></i> {{ aviso_novidade.rotulo_link }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var modal = document.getElementById('modalAvisoNovidade');
+  if (modal && window.bootstrap) {
+    new bootstrap.Modal(modal).show();
+  }
+}());
+</script>

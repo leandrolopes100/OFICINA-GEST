@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import CustomUser
+from core.models import AvisoLido
 from core.versao import versao_sistema
 from core.whatsapp import formatar_telefone_exibicao, normalizar_telefone_whatsapp
 
@@ -354,3 +355,62 @@ class LimiteDeLoginTests(TestCase):
             reverse('accounts:password_reset'), {'email': 'x@exemplo.com'}, HTTP_X_FORWARDED_FOR='10.0.0.1',
         )
         self.assertEqual(resposta.status_code, 429)
+
+
+class AvisoNovidadeTests(TestCase):
+    CHAVE = 'relatorio-produtos-2026-12'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = CustomUser.objects.create_user(username='gestor', password='senha-forte-123', role='admin')
+        cls.recepcao = CustomUser.objects.create_user(username='recepcao', password='senha-forte-123', role='recepcionista')
+        cls.mecanico = CustomUser.objects.create_user(username='mecanico', password='senha-forte-123', role='mecanico')
+
+    def abrir(self, usuario, caminho='/clientes/'):
+        self.client.force_login(usuario)
+        return self.client.get(caminho)
+
+    def marcar(self, **dados):
+        return self.client.post(reverse('aviso_lido'), {'chave': self.CHAVE, **dados})
+
+    def test_admin_ve_o_aviso_ate_marcar_como_lido(self):
+        resposta = self.abrir(self.admin)
+        self.assertContains(resposta, 'id="modalAvisoNovidade"')
+        self.assertContains(resposta, 'Novo: Relatório de Produtos')
+        self.assertContains(self.abrir(self.admin, '/estoque/'), 'id="modalAvisoNovidade"')
+        resposta = self.marcar(abrir='0', voltar='/clientes/?q=ana')
+        self.assertRedirects(resposta, '/clientes/?q=ana', fetch_redirect_response=False)
+        self.assertNotContains(self.abrir(self.admin), 'modalAvisoNovidade')
+        self.assertEqual(AvisoLido.objects.filter(usuario=self.admin, chave=self.CHAVE).count(), 1)
+
+    def test_ver_o_relatorio_marca_e_leva_ao_relatorio(self):
+        self.client.force_login(self.admin)
+        resposta = self.marcar(abrir='1')
+        self.assertRedirects(resposta, reverse('relatorios:produtos'), fetch_redirect_response=False)
+        self.marcar(abrir='1')
+        self.assertEqual(AvisoLido.objects.filter(usuario=self.admin).count(), 1)
+
+    def test_cada_usuario_ve_o_seu(self):
+        outro_admin = CustomUser.objects.create_user(username='dono', password='senha-forte-123', role='admin')
+        AvisoLido.objects.create(usuario=self.admin, chave=self.CHAVE)
+        self.assertContains(self.abrir(outro_admin), 'id="modalAvisoNovidade"')
+
+    def test_recepcao_e_mecanico_nao_veem_nem_marcam(self):
+        for usuario in (self.recepcao, self.mecanico):
+            with self.subTest(usuario=usuario.username):
+                self.assertNotContains(self.abrir(usuario, '/ordens-servico/'), 'modalAvisoNovidade')
+                self.assertEqual(self.marcar().status_code, 404)
+        self.assertFalse(AvisoLido.objects.exists())
+
+    def test_so_aceita_post_logado_e_volta_so_para_o_proprio_site(self):
+        self.assertEqual(self.client.post(reverse('aviso_lido'), {'chave': self.CHAVE}).status_code, 302)
+        self.assertFalse(AvisoLido.objects.exists())
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse('aviso_lido')).status_code, 405)
+        self.assertEqual(self.marcar(chave='inexistente').status_code, 404)
+        resposta = self.marcar(abrir='0', voltar='https://site-externo.com/')
+        self.assertRedirects(resposta, '/', fetch_redirect_response=False)
+
+    def test_tela_de_login_nao_mostra_aviso(self):
+        resposta = self.client.get(reverse('accounts:login'))
+        self.assertNotContains(resposta, 'modalAvisoNovidade')
